@@ -6,7 +6,7 @@
 |---|---|
 | TV01 | `src/models/resnet18/`, config ResNet-18, notebook và research tương ứng |
 | TV02 | `src/models/vgg16/`, config VGG-16, notebook và research tương ứng |
-| TV03 | `src/models/densenet121/`, config DenseNet-121, notebook và research tương ứng |
+| TV03 - Truyền ([@TruyenThanhhhh](https://github.com/TruyenThanhhhh)) | `src/models/densenet121/`, config DenseNet-121, notebook và research tương ứng |
 | TV04 | `src/models/mobilenetv3/`, config MobileNetV3-Small, notebook và research tương ứng |
 
 Vai trò Data Lead, Training Lead, Evaluation Lead, Integration/Report Lead cần nhóm gán cho TV01–TV04; chưa tự gán người chịu trách nhiệm module chung. Có thể kiêm nhiệm nhưng mỗi shared module phải có owner rõ trước triển khai.

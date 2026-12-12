@@ -20,7 +20,7 @@ Phiên khởi tạo chỉ tổ chức repository và tài liệu; không triển
 |---|---|---|
 | TV01 | ResNet-18 | Nghiên cứu, kiến trúc, notebook, thực nghiệm, đánh giá và báo cáo ResNet-18 |
 | TV02 | VGG-16 | Nghiên cứu, kiến trúc, notebook, thực nghiệm, đánh giá và báo cáo VGG-16 |
-| TV03 | DenseNet-121 | Nghiên cứu, kiến trúc, notebook, thực nghiệm, đánh giá và báo cáo DenseNet-121 |
+| TV03 - Truyền ([@TruyenThanhhhh](https://github.com/TruyenThanhhhh)) | DenseNet-121 | Nghiên cứu, kiến trúc, notebook, thực nghiệm, đánh giá và báo cáo DenseNet-121 |
 | TV04 | MobileNetV3-Small | Nghiên cứu, kiến trúc, notebook, thực nghiệm, đánh giá và báo cáo MobileNetV3-Small |
 
 Owner các module dùng chung cần nhóm xác nhận trong [quy trình nhóm](docs/TEAM_WORKFLOW.md). Không chỉnh module của thành viên khác khi chưa phối hợp.
