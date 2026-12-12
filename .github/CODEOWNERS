@@ -18,6 +18,7 @@
 /tests/test_label_mapping.py @rishimataro
 /tests/test_prepare_dataset.py @rishimataro
 /tests/test_preprocessing.py @rishimataro
+/tests/test_split.py @rishimataro
 /notebooks/01_dataset_eda.ipynb @rishimataro
 /notebooks/02_preprocessing.ipynb @rishimataro
 /src/models/mobilenetv3/ @rishimataro

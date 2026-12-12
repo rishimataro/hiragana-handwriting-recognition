@@ -13,8 +13,9 @@ Modular Architecture và Separation of Concerns, đủ đơn giản cho nhóm b�
 | `src/data/label_mapping.py` | Codebook ETL7 `JIS X 0201` đã xác minh | Song ánh 46 Hiragana cơ bản ↔ nhãn `0–45` (`gojuon`), loại `0xde`/`0xdf`, đọc/ghi/validate `label_mapping.json` |
 | `src/data/cleaning.py` | PNG source root và `LabelMapping` | Lọc 46 lớp, dedup theo decoded pixels, cách ly xung đột nhãn xuyên lớp, xuất clean manifest/report/spot-check |
 | `src/data/eda.py` | `clean_manifest.csv`, `label_mapping.json`, seed | Thống kê phân bố 46 lớp, polarity/nét/trọng tâm, cặp dễ nhầm và vẽ biểu đồ EDA tái lập |
-| `dataset`, `preprocessing`, `augmentation` | Manifest, mapping, ảnh, config | Tensor/label theo contract; train-only augmentation |
-| `split`, `dataloader` | Records/group writer, seed, config | Split manifests cố định và DataLoader |
+| `src/data/preprocessing.py` | Ảnh `L`/`RGB`/`RGBA` và `PreprocessingConfig` | Chuẩn hóa polarity, bbox crop có margin giữ tỷ lệ, resize 64×64 RGB và chuẩn hóa CHW dùng chung cho dataset/inference |
+| `src/data/split.py` | `clean_manifest.csv`, `label_mapping.json`, `SplitConfig` | Chia `train/validation/test` (`stratified` 70/15/15, `seed=42`), kiểm tra chống leakage và xuất `split_report.json` |
+| `dataset`, `augmentation`, `dataloader` | Manifest, mapping, ảnh, config | Tensor/label theo contract, train-only augmentation (PR #73 chờ review) và DataLoader (còn skeleton) |
 | `src/models/registry.py` | Tên model, số lớp | Chọn builder, không điều khiển training |
 | Các `models/*/model.py` | `num_classes` và ảnh BCHW | Module xuất logits; hiện builder báo chưa triển khai |
 | `src/training` | Model, loader, resolved config | Training history, checkpoint best/last, early stopping |
