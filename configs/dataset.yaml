@@ -10,8 +10,8 @@ dataset:
     test: data/manifests/test.csv
   label_mapping: data/manifests/label_mapping.json
   split:
-    status: proposed
-    method: writer_group
+    status: confirmed
+    method: stratified
     train: 0.7
     validation: 0.15
     test: 0.15

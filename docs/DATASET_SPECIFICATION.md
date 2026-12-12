@@ -36,9 +36,9 @@ Kiểm tra record size, decode ký tự, polarity/background, orientation, ảnh
 
 ## Split và chống leakage
 
-**Đề xuất ban đầu:** train/validation/test `70/15/15`, group theo writer với seed 42. Tỷ lệ thực tế có thể lệch vì group; cần báo phân bố từng lớp và xác nhận trước đóng băng. Nếu không xác định writer đáng tin cậy, dừng chọn phương pháp split để nhóm quyết định thay vì âm thầm random sample.
+**Phương án đã chốt ở DATA-05:** `stratified` `70/15/15` với `seed=42` (`11.270` train / `2.415` validation / `2.415` test trên `16.100` mẫu sạch; đủ `46` lớp ở cả 3 tập). Kết quả được cố định trong `data/manifests/{train.csv,validation.csv,test.csv,split_report.json}` (xem [báo cáo DATA-05](DATA05_SPLIT_REPORT.md)).
 
-Split trước augmentation; không có writer/source record/ảnh trùng xuyên split. Chỉ fit statistics hoặc phép biến đổi học từ train. Không tuning/early stopping bằng test. Mọi notebook dùng chính manifests/mapping đã đóng băng, không tự chia dữ liệu. Kiểm tra tính đầy đủ lớp ở từng split và hashes trước mỗi run.
+Split thực hiện trước augmentation; không có `sample_id`, `source_record_id` hoặc `pixel_sha256` trùng xuyên split. Chỉ fit statistics hoặc phép biến đổi học từ `train`. Không tuning/early stopping bằng `test`. Mọi notebook dùng chính manifests/mapping đã cố định, không tự chia dữ liệu. Kiểm tra tính đầy đủ lớp ở từng split và hashes trước mỗi run.
 
 ## Preprocessing và augmentation
 
