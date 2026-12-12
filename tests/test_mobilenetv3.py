@@ -11,7 +11,7 @@ HAS_TORCH = importlib.util.find_spec("torch") is not None
 
 
 def test_mobilenetv3_base_and_experiment_configs_compose() -> None:
-    """Model YAML and EXP-01..03 experiment overrides compose cleanly with scratch constraints."""
+    """Model YAML and EXP-01..06 experiment overrides compose cleanly with scratch constraints."""
     from src.utils.config import compose_config
 
     base_resolved = compose_config(
@@ -58,6 +58,53 @@ def test_mobilenetv3_base_and_experiment_configs_compose() -> None:
     assert exp3["training"]["learning_rate"] == pytest.approx(0.0003)
     assert exp3["dataset"]["augmentation"]["enabled"] is True
     assert exp3["dataset"]["augmentation"]["horizontal_flip"] is False
+
+    exp4 = compose_config(
+        base_config_path="configs/base.yaml",
+        dataset_config_path="configs/dataset.yaml",
+        model_config_path="configs/models/mobilenetv3_small.yaml",
+        experiment_config_path="experiments/configs/mobilenetv3_exp04_adamw_cosine.yaml",
+        require_model=True,
+    )
+    assert exp4["model"]["weights"] is None
+    assert exp4["training"]["learning_rate"] == pytest.approx(0.001)
+    assert exp4["training"]["optimizer"]["name"] == "adamw"
+    assert exp4["training"]["optimizer"]["weight_decay"] == pytest.approx(0.0005)
+    assert exp4["training"]["scheduler"]["name"] == "cosine"
+    assert exp4["training"]["scheduler"]["t_max"] == 30
+    assert exp4["training"]["early_stopping"]["patience"] == 8
+    assert exp4["dataset"]["augmentation"]["enabled"] is True
+
+    exp5 = compose_config(
+        base_config_path="configs/base.yaml",
+        dataset_config_path="configs/dataset.yaml",
+        model_config_path="configs/models/mobilenetv3_small.yaml",
+        experiment_config_path="experiments/configs/mobilenetv3_exp05_aug_tuned.yaml",
+        require_model=True,
+    )
+    assert exp5["model"]["weights"] is None
+    assert exp5["training"]["optimizer"]["name"] == "adamw"
+    assert exp5["training"]["scheduler"]["name"] == "cosine"
+    assert exp5["dataset"]["augmentation"]["enabled"] is True
+    assert exp5["dataset"]["augmentation"]["rotation_degrees"] == 8
+    assert exp5["dataset"]["augmentation"]["translate_fraction"] == [0.08, 0.08]
+    assert exp5["dataset"]["augmentation"]["scale_range"] == [0.92, 1.08]
+    assert exp5["dataset"]["augmentation"]["horizontal_flip"] is False
+    assert exp5["dataset"]["augmentation"]["vertical_flip"] is False
+
+    exp6 = compose_config(
+        base_config_path="configs/base.yaml",
+        dataset_config_path="configs/dataset.yaml",
+        model_config_path="configs/models/mobilenetv3_small.yaml",
+        experiment_config_path="experiments/configs/mobilenetv3_exp06_label_smoothing.yaml",
+        require_model=True,
+    )
+    assert exp6["model"]["weights"] is None
+    assert exp6["training"]["batch_size"] == 32
+    assert exp6["training"]["label_smoothing"] == pytest.approx(0.05)
+    assert exp6["training"]["optimizer"]["name"] == "adamw"
+    assert exp6["training"]["scheduler"]["name"] == "cosine"
+    assert exp6["dataset"]["augmentation"]["enabled"] is True
 
 
 def test_mobilenetv3_architecture_schedule_and_profile_validation() -> None:

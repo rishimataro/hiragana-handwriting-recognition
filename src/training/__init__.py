@@ -9,7 +9,12 @@ from src.training.checkpoint import (
     validate_checkpoint_payload,
 )
 from src.training.early_stopping import EarlyStopping, EarlyStoppingConfig, EarlyStoppingDecision
-from src.training.optimizer import build_loss, build_optimizer, validate_optimizer_config
+from src.training.optimizer import (
+    build_loss,
+    build_optimizer,
+    validate_loss_config,
+    validate_optimizer_config,
+)
 from src.training.scheduler import build_scheduler, validate_scheduler_config
 from src.training.trainer import fit, train_one_epoch, validate
 
@@ -29,6 +34,7 @@ __all__ = [
     "train_one_epoch",
     "validate",
     "validate_checkpoint_payload",
+    "validate_loss_config",
     "validate_optimizer_config",
     "validate_scheduler_config",
 ]
