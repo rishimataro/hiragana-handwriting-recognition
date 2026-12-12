@@ -1,0 +1,39 @@
+# Giá trị khởi tạo, chưa tối ưu. Thứ tự merge: base -> dataset -> model -> experiment.
+schema_version: 1
+seed: 42
+data_contract:
+  num_classes: 46
+  image_size: [64, 64]
+  input_channels: 3
+  tensor_layout: BCHW
+  label_dtype: torch.long
+training:
+  batch_size: 32
+  epochs: 30
+  learning_rate: 0.001
+  optimizer:
+    name: adam
+    weight_decay: 0.0
+  loss: cross_entropy
+  scheduler:
+    name: none
+  early_stopping:
+    enabled: true
+    monitor: val_loss
+    mode: min
+    patience: 5
+    min_delta: 0.0
+checkpoint:
+  directory: artifacts/checkpoints
+  save_best: true
+  save_last: true
+  every_n_epochs: 1
+  monitor: val_loss
+  mode: min
+evaluation:
+  metrics: [accuracy, macro_precision, macro_recall, macro_f1]
+  confusion_matrix: true
+runtime:
+  device: auto
+  num_workers: 0
+  deterministic: true

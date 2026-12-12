@@ -221,3 +221,56 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Hiragana project: local settings, credentials and runtime artifacts
+.vscode/
+.idea/
+.env.*
+!.env.example
+credentials*.json
+client_secret*.json
+service_account*.json
+service-account*.json
+token.json
+*.pem
+*.key
+.aws/
+.gcloud/
+*.tmp
+*.temp
+~$*
+.DS_Store
+Thumbs.db
+
+# Keep only repository placeholders and documentation within large-data folders
+/data/raw/**
+!/data/raw/**/
+!/data/raw/**/.gitkeep
+!/data/raw/**/README.md
+/data/processed/**
+!/data/processed/**/
+!/data/processed/**/.gitkeep
+!/data/processed/**/README.md
+/artifacts/**
+!/artifacts/**/
+!/artifacts/**/.gitkeep
+!/artifacts/**/README.md
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.safetensors
+*.h5
+*.hdf5
+*.bin
+*.zip
+*.tar
+*.tar.gz
+*.7z
+*.npy
+*.npz
+events.out.tfevents.*
+wandb/
+mlruns/
+runs/
+lightning_logs/

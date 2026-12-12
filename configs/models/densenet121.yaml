@@ -1,0 +1,4 @@
+model:
+  name: densenet121
+  variant: densenet121
+  weights: null

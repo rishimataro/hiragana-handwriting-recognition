@@ -1,0 +1,48 @@
+# Kiến trúc
+
+## Nguyên tắc
+
+Modular Architecture và Separation of Concerns, đủ đơn giản cho nhóm bốn người. Giữ package `src` theo cấu trúc đã thống nhất; chạy script từ root bằng `python -m scripts.<name>`. Không thêm service, database, plugin framework hay experiment tracker bên ngoài khi chưa có nhu cầu.
+
+## Trách nhiệm và phụ thuộc
+
+| Module | Input dự kiến | Output/trách nhiệm |
+|---|---|---|
+| `src/data/etl_parser.py` | File ETL và đặc tả subset đã xác minh | Records ảnh, mã nguồn, writer/provenance; chưa triển khai |
+| `dataset`, `preprocessing`, `augmentation` | Manifest, mapping, ảnh, config | Tensor/label theo contract; train-only augmentation |
+| `split`, `dataloader` | Records/group writer, seed, config | Split manifests cố định và DataLoader |
+| `src/models/registry.py` | Tên model, số lớp | Chọn builder, không điều khiển training |
+| Các `models/*/model.py` | `num_classes` và ảnh BCHW | Module xuất logits; hiện builder báo chưa triển khai |
+| `src/training` | Model, loader, resolved config | Training history, checkpoint best/last, early stopping |
+| `src/evaluation` | Model/checkpoint, loader đánh giá | Metrics, confusion matrix, lỗi và benchmark |
+| `src/inference` | Ảnh mới, checkpoint, mapping, preprocessing | Nhãn dự đoán và score theo contract tương lai |
+| `src/utils` | Config, seed, device, dữ liệu hiển thị | Hỗ trợ dùng chung, không chứa logic model |
+| `scripts` | CLI và configuration | Điều phối use case; hiện chỉ scaffold |
+| `notebooks` | Shared API và artifact thực | EDA, thuật toán, biểu đồ và báo cáo tái lập |
+
+Luồng phụ thuộc: scripts/notebooks → shared engines/data/model registry → utilities và configuration. Model không import training/evaluation hoặc model khác. Notebook không sao chép vòng lặp train hay tự chia dữ liệu. Checkpoint management tách khỏi kiến trúc model.
+
+## Data Contract
+
+`num_classes=46`, image size `[64,64]`, input channels `3`, tensor `(B,C,H,W)`, labels `torch.long` trong `0–45`, seed `42`. Grayscale được nhân thành ba kênh để giữ input chung cho bốn kiến trúc. Kích thước có thể thay đổi qua base config; kiến trúc và so sánh phải được kiểm tra lại khi đổi.
+
+Một dataset version, label mapping, train/validation/test manifests dùng chung. `pending-etl-subset` không phải release; mapping và manifests chưa có. Đề xuất split writer-level 70/15/15 và mean/std `[0.5,0.5,0.5]` chưa đóng băng. Xem [đặc tả dataset](DATASET_SPECIFICATION.md).
+
+## Model Contract
+
+```python
+def build_model(num_classes: int = 46):
+    """Trả model train from scratch khi được triển khai."""
+```
+
+Input `(B,3,H,W)`, output logits `(B,num_classes)`; baseline 46 lớp. Không pretrained weights, Softmax trước CrossEntropyLoss, hard-code GPU/path hoặc training logic trong architecture. Registry chỉ chọn builder; blocks/layers riêng từng model không tạo phụ thuộc chéo. Cả bốn builder hiện là skeleton với `NotImplementedError`.
+
+## Cấu hình và lưu trữ
+
+`configs/base.yaml` sở hữu dimensions, class count, seed và training/evaluation defaults. `configs/dataset.yaml` sở hữu dataset paths, split, preprocessing và augmentation. Config model chỉ chọn tên, variant và `weights: null`; tránh khai báo mâu thuẫn. Loader/resolution/validation được triển khai ở giai đoạn sau; không giả định config inheritance tự hoạt động.
+
+Raw/processed tại local hoặc Drive; manifests và mapping nhỏ chỉ commit nếu điều kiện phân phối cho phép. `artifacts/` chứa checkpoints/models/metrics/figures/logs ngoài Git; `experiments/configs/` chứa thiết kế run nhỏ. Không lưu credentials hoặc đường dẫn cá nhân vào mã nguồn. Mỗi run lưu resolved config, dataset/mapping/split hash, source commit, environment và seed.
+
+## Quyết định thay đổi
+
+Ghi rationale và ảnh hưởng tại [decisions](decisions/README.md), cập nhật contract, test và tài liệu liên quan cùng PR. Đóng băng dataset/protocol trước so sánh; các config hiện là baseline đề xuất, không phải cấu hình tối ưu.

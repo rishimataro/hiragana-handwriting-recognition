@@ -1,0 +1,20 @@
+name: Bug report
+description: Báo lỗi có thể tái hiện, không đính kèm dữ liệu hạn chế
+title: "[Bug] "
+body:
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Các bước tái hiện và hành vi mong đợi/thực tế
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Commit, Python, Torch/Torchvision, OS, GPU và dataset version
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log đã loại bỏ credentials và thông tin cá nhân

@@ -1,0 +1,25 @@
+# Đặc tả dự án
+
+## Bài toán
+
+Hiragana Handwriting Recognition là supervised multiclass image classification cho 46 Hiragana cơ bản. Nhóm gồm bốn thành viên sử dụng PyTorch/Torchvision, VS Code, Google Colab GPU, GitHub và local/Google Drive. ETL Character Database là nguồn dự kiến; subset và quyền sử dụng chưa xác nhận.
+
+## Mục tiêu học thuật
+
+Huấn luyện tối thiểu hai mô hình để so sánh; kế hoạch nhóm là ResNet-18 (TV01), VGG-16 (TV02), DenseNet-121 (TV03), MobileNetV3-Small (TV04). Mỗi thành viên nghiên cứu thuật toán, triển khai kiến trúc, thực nghiệm, đánh giá và báo cáo mô hình của mình. Toàn bộ train from scratch; không pretrained weights/transfer learning.
+
+Deliverable cuối gồm dữ liệu đã kiểm chứng và EDA, preprocessing/split chung, thực nghiệm epoch/learning rate/augmentation, checkpoint trong quá trình train, đánh giá và so sánh, save/load/inference ảnh mới, notebook Colab và báo cáo phân công rõ.
+
+## Phạm vi hiện tại
+
+Khởi tạo thư mục, cấu hình, placeholder Python, notebook hợp lệ, workflow nhóm, backlog và tài liệu bàn giao. Chưa triển khai parser, kiến trúc, training/evaluation/inference; không huấn luyện, tải toàn bộ dataset, phát triển web/backend, cài package toàn cục hoặc tự commit/push. Placeholder không được xem là tính năng hoàn thành.
+
+## Contract và tiêu chí nghiệm thu
+
+Mặc định ảnh 64×64, 3 kênh, tensor BCHW, labels `torch.long` trong `0–45`, seed 42. Mọi mô hình dùng chung dataset version, mapping, split và protocol đánh giá. Model xuất logits, không Softmax trước CrossEntropyLoss. Các giá trị này cấu hình được theo hợp đồng kiến trúc; thay đổi phải đồng bộ tài liệu và các run so sánh.
+
+Scaffold nghiệm thu bằng cấu trúc đầy đủ, syntax Python/YAML/notebook hợp lệ, đường dẫn tài liệu tồn tại, ignore dữ liệu/weights/secrets nhưng giữ metadata an toàn, và báo kết quả kiểm tra thực tế trong `HANDOFF.md`. Pipeline chỉ nghiệm thu ở các epic triển khai tiếp theo.
+
+## Các quyết định chưa chốt
+
+ETL subset/format/license, writer identity, đủ 46 lớp, mapping thứ tự lớp, dataset release; split theo writer 70/15/15; normalization mean/std 0.5 mỗi kênh; augmentation mức độ cụ thể; dependencies tương thích local/Colab; owner module chung; ngân sách epoch/GPU và protocol nhiều seed. Xem [dataset](DATASET_SPECIFICATION.md), [protocol](EXPERIMENT_PROTOCOL.md) và [backlog](BACKLOG.md).

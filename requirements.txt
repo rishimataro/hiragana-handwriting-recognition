@@ -1,0 +1,13 @@
+# Chưa lock: xác nhận cặp torch/torchvision theo Python và CUDA thực tế.
+# Cài cặp tương thích theo pytorch.org/get-started/locally trước khi cài file này.
+torch
+torchvision
+numpy
+pandas
+pillow
+opencv-python-headless
+matplotlib
+seaborn
+scikit-learn
+pyyaml
+tqdm

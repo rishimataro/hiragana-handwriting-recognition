@@ -1,0 +1,4 @@
+model:
+  name: resnet18
+  variant: resnet18
+  weights: null

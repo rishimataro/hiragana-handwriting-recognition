@@ -1,0 +1,33 @@
+dataset:
+  name: ETL Character Database
+  version: pending-etl-subset
+  subset: null
+  directory: data/processed
+  raw_directory: data/raw
+  manifests:
+    train: data/manifests/train.csv
+    validation: data/manifests/validation.csv
+    test: data/manifests/test.csv
+  label_mapping: data/manifests/label_mapping.json
+  split:
+    status: proposed
+    method: writer_group
+    train: 0.7
+    validation: 0.15
+    test: 0.15
+  preprocessing:
+    # Kích thước và số kênh lấy từ base.data_contract; không khai báo lại.
+    grayscale_to_rgb: repeat_channels
+    polarity: pending-inspection
+    normalization:
+      status: proposed
+      mean: [0.5, 0.5, 0.5]
+      std: [0.5, 0.5, 0.5]
+  augmentation:
+    scope: train_only
+    enabled: false
+    # Chỉ bật sau EDA và xác nhận vẫn bảo toàn nhãn.
+    rotation_degrees: 5
+    translate_fraction: [0.05, 0.05]
+    horizontal_flip: false
+    vertical_flip: false

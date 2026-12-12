@@ -1,0 +1,26 @@
+name: Feature request
+description: Đề xuất tính năng hoặc shared module
+title: "[Feature] "
+body:
+  - type: input
+    id: task
+    attributes:
+      label: Backlog task ID và owner
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Mục tiêu và phạm vi
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria và kế hoạch kiểm thử
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies và ảnh hưởng hợp đồng chung

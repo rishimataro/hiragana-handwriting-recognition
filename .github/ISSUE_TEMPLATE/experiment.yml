@@ -1,0 +1,29 @@
+name: Experiment
+description: Đăng ký thực nghiệm trước khi chạy
+title: "[Experiment] "
+body:
+  - type: input
+    id: run
+    attributes:
+      label: Run ID và owner
+    validations:
+      required: true
+  - type: textarea
+    id: hypothesis
+    attributes:
+      label: Giả thuyết, baseline và yếu tố thay đổi
+    validations:
+      required: true
+  - type: textarea
+    id: protocol
+    attributes:
+      label: Config, seed, dataset/mapping/split hashes và ngân sách GPU
+    validations:
+      required: true
+  - type: textarea
+    id: evaluation
+    attributes:
+      label: Validation metrics, tiêu chí chọn và deliverables
+      description: Không dùng test set để tuning.
+    validations:
+      required: true

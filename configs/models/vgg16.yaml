@@ -1,0 +1,4 @@
+model:
+  name: vgg16
+  variant: vgg16
+  weights: null
