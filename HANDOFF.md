@@ -1,8 +1,8 @@
 # HANDOFF — Bàn giao dự án Hiragana Handwriting Recognition
 
-Cập nhật ngày 12/12/2026 (~21:33 UTC+7, Asia/Saigon) sau khi tạo PR #91 (`feature/training-pipeline` `d04afc3` → `develop`) và tách nhánh `feature/mnv-01-architecture` (từ `develop` `d38fae6`, đồng bộ với `main` `09a1383`).
+Cập nhật ngày 12/12/2026 (~22:02 UTC+7, Asia/Saigon) trên nhánh `feature/mnv-02-config-test` (tách từ `develop` `4d639e1`, đồng bộ với `main` `0da756a`), toàn bộ thay đổi `MNV-02` & chuẩn bị thực nghiệm `MNV-03..05` hiện ở working tree (chưa commit).
 Workspace: `E:/SEM7/03_HOCMAY/hiragana-handwriting-recognition`.
-Bản `HANDOFF.md` này phản ánh điểm dừng sau khi hoàn tất code & pure-Python unit tests cho chuỗi `TRAIN-01..06` (#9–#14, PR #91) và kiến trúc `MNV-01` (#40, `feature/mnv-01-architecture`); các test PyTorch thật đã viết sẵn và đang chờ kiểm chứng trên Colab GPU / môi trường có `torch`.
+Bản `HANDOFF.md` này phản ánh điểm dừng sau khi đã merge `TRAIN-01..06` (PR #91), `MNV-01` (PR #92), `TEAM_QUICKSTART.md` (PR #94/#95) lên `main` (`0da756a`), và triển khai `MNV-02 (#41)` + cấu hình/notebook Colab cho `MNV-03..05`.
 
 > **Độ tin cậy thông tin:** **Xác minh** = đọc trực tiếp file/code/Git/GitHub hoặc chạy lệnh ở phiên hiện tại; **Lịch sử** = ghi nhận có bằng chứng ở phiên trước; **Đề xuất/chờ** = chưa chốt hoặc còn thiếu xác nhận thực tế.
 
@@ -15,7 +15,7 @@ Bản `HANDOFF.md` này phản ánh điểm dừng sau khi hoàn tất code & pu
 - **Công nghệ & kiến trúc:**
   - Stack: Python `>=3.11`, PyTorch/Torchvision (`weights=None`), Pillow, PyYAML, Ruff, Pytest/Coverage; môi trường Colab GPU + Google Drive nhóm (`Bài tập nhóm`).
   - Kiến trúc modular: `src/data/` (ETL/cleaning/EDA/preprocessing/split/augmentation/dataset/dataloader/release validation), `src/models/` (4 model độc lập + `registry.py`, không import chéo giữa model), `src/training/`, `src/evaluation/`, `src/inference/`, `src/utils/`, `scripts/` (CLI mỏng), `configs/`, `notebooks/`, `artifacts/` (ngoài Git).
-- **Giai đoạn phát triển hiện tại:** đã hoàn tất **EP01 — Dataset & Data Pipeline (`DATA-01..DATA-08`, Issues #1–#8 đều `CLOSED`)** và cơ chế setup Colab lưu bền vững trên Google Drive (`notebooks/environment_setup.py`). Đã mở PR vào `develop` cho **shared training pipeline (`TRAIN-01..06`, #9–#14, PR #91)** và kiến trúc **MobileNetV3-Small (`MNV-01`, #40, nhánh `feature/mnv-01-architecture`)**, chờ review, merge và chạy kiểm chứng PyTorch/Colab GPU. Các module `src/models/{resnet18,vgg16,densenet121}/*`, `src/models/registry.py`, `src/evaluation/*`, `src/inference/*` hiện vẫn là skeleton.
+- **Giai đoạn phát triển hiện tại:** đã hoàn tất và merge lên `main` (`0da756a`) toàn bộ **EP01 (`DATA-01..08`, #1–#8 `CLOSED`)**, **shared training pipeline (`TRAIN-01..06`, #9–#14)**, kiến trúc **MobileNetV3-Small (`MNV-01`, #40)** và hướng dẫn nhóm (`docs/TEAM_QUICKSTART.md`). Đồng thời đã có bằng chứng chạy Colab T4 GPU thực tế (`f6480d9`: `Tesla T4 14.56 GB`, `release_validation --verify-all-images --backend torch` đạt `16.100/16.100`). Working tree `feature/mnv-02-config-test` hiện chứa `MNV-02 (#41)` và cấu hình/cell Colab chuẩn bị cho `MNV-03..05`. Các module `src/models/{resnet18,vgg16,densenet121}/*`, `src/models/registry.py`, `src/evaluation/*`, `src/inference/*` hiện vẫn là skeleton.
 - **Hợp đồng dữ liệu & ràng buộc cố định:**
   - `num_classes=46` (thứ tự Gojūon `0..45`: `0: あ (0xb1)` … `43: わ (0xdc)`, `44: を (0xa6)`, `45: ん (0xdd)` trong `data/manifests/label_mapping.json`).
   - Tensor đầu vào `(B, 3, 64, 64)` (`BCHW`), float32, ảnh `bright_foreground`, grayscale nhân 3 kênh, `mean=std=[0.5, 0.5, 0.5]`; nhãn `torch.long` trong `0..45`; `seed=42`.
@@ -35,12 +35,15 @@ Bản `HANDOFF.md` này phản ánh điểm dừng sau khi hoàn tất code & pu
   - `DATA-08 (#8)` (`src/data/release_validation.py`, `data/manifests/dataset_v1_release.json`, `configs/dataset.yaml`, PR #79 / #80): đóng băng `etl7-hiragana46-clean-v1`, lưu 5 SHA-256 checksums và kiểm chứng `16.100/16.100` PNG sạch trên đĩa.
   - `ENV-01` (`notebooks/environment_setup.py`, `tests/test_environment_setup.py`, PR #81–#88): mount Drive trước, gộp chung `repo_dir == drive_root`, hỗ trợ `git init` + `checkout` vào thư mục đã có sẵn `data/`/`artifacts/`, lưu bản sạch `data/processed/etl7_hiragana46_clean_v1.zip` lên Drive và bung ra SSD nhanh (`/content/.etl7_cache`) để tránh Drive FUSE rớt file.
   - Dọn output Colab & import lint chặn CI trên `main` (`notebooks/01_dataset_eda.ipynb`, `notebooks/models/05_densenet121.ipynb` ở PR #75/#78; `notebooks/models/06_mobilenetv3.ipynb` ở PR #89/#90).
-- **Đang thực hiện / chờ review & kiểm chứng Colab GPU:**
-  - `TRAIN-01..06 (#9–#14)` (`PR #91`, `feature/training-pipeline` `d04afc3`): đã triển khai đầy đủ `src/utils/{config,seed,device,logger}.py`, `src/training/{optimizer,scheduler,early_stopping,checkpoint,trainer,__init__}.py`, `scripts/train.py`, và bộ test `tests/test_{training,checkpoint}.py` (`33` pure-Python tests pass; `4` PyTorch integration tests skip trong `.venv` do thiếu `torch`).
-  - `MNV-01 (#40)` (`feature/mnv-01-architecture`): đã triển khai kiến trúc MobileNetV3-Small từ đầu (`src/models/mobilenetv3/{layers,blocks,model,__init__}.py`), cập nhật `docs/research/mobilenetv3.md`, `docs/ARCHITECTURE.md` và `tests/test_models.py` (`3` pure-Python tests pass; `1` PyTorch forward/backward test skip trong `.venv` do thiếu `torch`).
-  - Vẫn còn chờ kiểm chứng thực tế trên Colab T4 GPU (cả cell `setup_environment()` + `release_validation --backend torch` cho `ENV-01/03` và toàn bộ PyTorch tests / 1-epoch smoke train cho `TRAIN-01..06` + `MNV-01`).
-- **Chưa bắt đầu:** kiến trúc & thực nghiệm 3 model còn lại (`RES-01..07`, `VGG-01..07`, `DEN-01..07`), `MNV-02..07` (#41–#46), `EVAL-01..06`, `INT-01..06`, `FINAL-01..08`, và đối chiếu hoàn tất `ENV-01..03` (#63–#65).
-- **Điểm dừng chính xác hiện tại:** `develop` đang ở `d38fae6`, `main` ở `09a1383`; PR #91 (`TRAIN-01..06`) và PR `MNV-01` (`feature/mnv-01-architecture`) đang chờ CI/review vào `develop`.
+- **Đã hoàn thành & merge lên `develop` (`4d639e1`) và `main` (`0da756a`):**
+  - `TRAIN-01..06 (#9–#14)` (`PR #91` / `#93`): `src/utils/{config,seed,device,logger}.py`, `src/training/*`, `scripts/train.py`, `tests/test_{training,checkpoint}.py`.
+  - `MNV-01 (#40)` (`PR #92` / `#93`): `src/models/mobilenetv3/{layers,blocks,model,__init__}.py`, `docs/research/mobilenetv3.md`, `docs/ARCHITECTURE.md`, `tests/test_models.py`.
+  - `docs/TEAM_QUICKSTART.md` (`PR #94` / `#95`) + dọn Colab outputs `06_mobilenetv3.ipynb` (`PR #96`); xác minh Colab T4 GPU từ commit `f6480d9` (`release_validation --verify-all-images --backend torch` `16.100/16.100` PNG, batch `[32, 3, 64, 64]`, `torch.int64`, `has_nan: false`).
+- **Đang thực hiện (working tree trên `feature/mnv-02-config-test`, chưa commit):**
+  - `MNV-02 (#41)`: bổ sung `count_parameters`, `profile_smoke_step` trong `src/models/mobilenetv3/model.py`, bộ test `tests/test_mobilenetv3.py`, 3 file cấu hình thực nghiệm `experiments/configs/mobilenetv3_exp01..03.yaml`, và các cell Colab cho `MNV-02..05` trong `notebooks/models/06_mobilenetv3.ipynb`.
+  - Chờ chạy `notebooks/models/06_mobilenetv3.ipynb` trên Google Colab T4 GPU để nghiệm thu các test PyTorch của `TRAIN-01..06` + `MNV-01..02` và chạy `EXP-00..03`.
+- **Chưa bắt đầu / chờ dependency:** `RES-01..07`, `VGG-01..07`, `DEN-01..07`, `INT-01..06`, `EVAL-01..06`, `MNV-06..07` (chặn bởi `EVAL-01..03`), và `FINAL-01` (`notebooks/02_preprocessing.ipynb`)..`FINAL-08`.
+- **Điểm dừng chính xác hiện tại:** đang đứng trên nhánh `feature/mnv-02-config-test` (tách từ `develop` `4d639e1`, `main` đang ở `0da756a`); `0` PR đang mở trên GitHub; toàn bộ thay đổi `MNV-02` đang ở working tree (chưa commit).
 
 ---
 
@@ -56,13 +59,15 @@ Bản `HANDOFF.md` này phản ánh điểm dừng sau khi hoàn tất code & pu
 | `notebooks/environment_setup.py`, `tests/test_environment_setup.py` | Gộp 1 `<drive_root>`, hỗ trợ `git init` vào thư mục đã có `data/`, đóng gói `etl7_hiragana46_clean_v1.zip` trên Drive + cache SSD, chặn Zip Slip | PR #81, #83, #85, #87 (`caedfe0`), #88 |
 | `notebooks/01_dataset_eda.ipynb`, `notebooks/models/05_densenet121.ipynb`, `notebooks/models/06_mobilenetv3.ipynb` | Dọn Colab execution outputs & lỗi Ruff import để pass `scripts/check_scaffold.py` và `ruff check .` trên `main`/`develop` | PR #75, #78, #89, #90 |
 | `README.md`, `data/README.md`, `docs/ARCHITECTURE.md`, `docs/DATASET_SPECIFICATION.md`, `docs/superpowers/plans/2026-12-12-data04..08*.md` | Cập nhật kiến trúc, đặc tả, kế hoạch TDD và báo cáo bàn giao EP01 | PR #71–#80 |
-| `TRAIN-01..06` | `src/training/{__init__,trainer,optimizer,scheduler,checkpoint,early_stopping}.py`, `src/utils/{config,seed,device,logger}.py`, `scripts/train.py`, `tests/test_{training,checkpoint}.py`, `docs/superpowers/plans/2026-12-12-train01-06-shared-pipeline.md` | Shared training engine, YAML config composer không mutate, seed/device/logger, atomic best/last checkpoint & resume, early stopping, CLI `scripts/train.py` | PR #91 (`d04afc3`, `feature/training-pipeline` → `develop`) |
-| `MNV-01` | `src/models/mobilenetv3/{__init__,layers,blocks,model}.py`, `tests/test_models.py`, `docs/research/mobilenetv3.md`, `docs/ARCHITECTURE.md`, `docs/superpowers/plans/2026-12-12-mnv01-mobilenetv3-small.md` | MobileNetV3-Small tự cài từ đầu (`weights=None`, không Softmax, `build_model(46)` trả logits `(B,46)`), bảng stage `64×64` | `feature/mnv-01-architecture` → `develop` |
-| `HANDOFF.md` | Tài liệu bàn giao phiên làm việc hiện tại | Nhánh `feature/mnv-01-architecture` |
+| `TRAIN-01..06` | `src/training/*`, `src/utils/{config,seed,device,logger}.py`, `scripts/train.py`, `tests/test_{training,checkpoint}.py` | Shared training engine, config composer, seed/device/logger, checkpoint & resume, early stopping, CLI `scripts/train.py` | PR #91 / #93 (`0da756a`) |
+| `MNV-01` | `src/models/mobilenetv3/*`, `tests/test_models.py`, `docs/research/mobilenetv3.md`, `docs/ARCHITECTURE.md` | MobileNetV3-Small tự cài từ đầu (`weights=None`, không Softmax, `build_model(46)`), bảng stage `64×64` | PR #92 / #93 (`0da756a`) |
+| `TEAM_QUICKSTART` | `docs/TEAM_QUICKSTART.md` | Hướng dẫn nhanh cho 4 thành viên lấy dataset qua Colab và code/train theo phân công | PR #94 / #95 (`0da756a`) |
+| `MNV-02` *(working tree, chưa commit)* | `src/models/mobilenetv3/{__init__,model}.py`, `tests/test_mobilenetv3.py`, `experiments/configs/mobilenetv3_exp01..03.yaml`, `notebooks/models/06_mobilenetv3.ipynb`, `docs/superpowers/plans/2026-12-12-mnv02-config-test.md`, `HANDOFF.md` | `count_parameters`, `profile_smoke_step`, test block/batch/config `MNV-02`, YAML `EXP-01..03` và cell Colab `MNV-02..05` | Working tree `feature/mnv-02-config-test` |
 
 ### Trạng thái Git & GitHub đã xác minh
-- Local & remote `develop`: `d38fae6` (`Merge pull request #90 from rishimataro/chore/sync-main-into-develop-ci02`).
-- Local & remote `main`: `09a1383` (`Merge pull request #88 from rishimataro/develop`).
+- Local & remote `develop`: `4d639e1` (`Merge pull request #96 from rishimataro/fix/sync-main-clear-nb`).
+- Local & remote `main`: `0da756a` (`Merge pull request #95 from rishimataro/develop`).
+- Nhánh hiện tại: `feature/mnv-02-config-test` (working tree chứa thay đổi `MNV-02`, chưa commit).
 - Open PRs: `0`. Open Issues: `57 / 65` (`#1..#8` đã `CLOSED`; `#9..#65` còn `OPEN`).
 - Lưu ý branch local/remote cũ: các nhánh `feature/data-02..08`, `fix/env-01-*`, `hotfix/ci-*`, `chore/sync-*` vẫn còn ref cũ sau khi PR đã merge; không cần đụng nếu không dọn ref có chủ đích.
 - Dữ liệu local (git-ignored) xác minh có sẵn tại `data/raw/` (`16.800` PNG), `data/processed/etl7_png_snapshot_v1/` (`16.800` PNG) và `data/processed/etl7_hiragana46_clean_v1/` (`16.100` PNG).
@@ -159,14 +164,11 @@ Bản `HANDOFF.md` này phản ánh điểm dừng sau khi hoàn tất code & pu
 
 ## 9. Hành động tiếp theo ngay lập tức
 
-1. **Review & kiểm chứng CI cho 2 PR đang mở vào `develop`:**
-   - **PR #91 (`feature/training-pipeline` `d04afc3` → `develop`):** `TRAIN-01..06` (#9–#14); mời `@Mintori09` review (theo `.github/CODEOWNERS` `/src/training/` và `/scripts/train.py`).
-   - **PR `MNV-01` (`feature/mnv-01-architecture` → `develop`):** `MNV-01` (#40) + `docs/research/mobilenetv3.md` + `docs/ARCHITECTURE.md` + `HANDOFF.md`; mời `@nguyenthuylinh05` / `@TruyenThanhhhh` / `@Mintori09` review.
-2. **Kiểm chứng trên Google Colab (T4 GPU / môi trường có PyTorch):**
-   - Chạy `pytest tests/test_models.py tests/test_training.py tests/test_checkpoint.py -v` trên runtime có `torch` để xác nhận 5 test đang bị skip ở `.venv` (`train_one_epoch`, `validate`, `fit` smoke run, `checkpoint` round-trip, `resume`, `MobileNetV3Small` forward/backward) pass thật.
-   - Chạy 2 cell đối chiếu `ENV-01/03` trên `09a1383` (`setup_environment(model_name="mobilenetv3", require_team_drive=True)` + `release_validation --verify-all-images --backend torch`) và chạy thử 1 epoch `python -m scripts.train --model-config configs/models/mobilenetv3_small.yaml --epochs 1 --max-batches 4` trên Colab để ghi bằng chứng GPU vào PR/Issue `#9–#14` và `#40`.
-3. **Kế tiếp sau khi `TRAIN-*` và `MNV-01` được merge:**
-   - Mở khóa `MNV-02..07` (#41–#46) cho TV04, `INT-01` (`src/models/registry.py`) cho `@nguyenthuylinh05`, và `RES/VGG/DEN-01..03` cho TV01–TV03.
+1. **Commit, push và mở PR `feature/mnv-02-config-test` → `develop` (Refs #41)** sau khi rà soát diff.
+2. **Chạy `notebooks/models/06_mobilenetv3.ipynb` trên Google Colab T4 GPU:**
+   - Chạy cell `pytest tests/test_models.py tests/test_mobilenetv3.py tests/test_training.py tests/test_checkpoint.py -v` và cell `profile_smoke_step` để lấy log GPU/VRAM/timing thật cho `MNV-01..02` và `TRAIN-01..06`.
+   - Chạy `MNV-03` (`EXP-00` 1-epoch smoke), `MNV-04` (`EXP-01` baseline 30 epochs), `MNV-05` (`EXP-02` `lr=0.0003` và `EXP-03` `augmentation.enabled=true`) và lưu checkpoint/history vào Drive.
+3. **Tiếp tục `FINAL-01` (#55):** hoàn thiện `notebooks/02_preprocessing.ipynb` minh họa before/after tiền xử lý, `train_only` augmentation và kiểm tra chống leakage trên Dataset V1.
 
 ---
 
