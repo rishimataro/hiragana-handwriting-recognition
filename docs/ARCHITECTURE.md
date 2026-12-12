@@ -13,7 +13,8 @@ Modular Architecture và Separation of Concerns, đủ đơn giản cho nhóm b�
 | `src/data/label_mapping.py` | Codebook ETL7 `JIS X 0201` đã xác minh | Song ánh 46 Hiragana cơ bản ↔ nhãn `0–45` (`gojuon`), loại `0xde`/`0xdf`, đọc/ghi/validate `label_mapping.json` |
 | `src/data/cleaning.py` | PNG source root và `LabelMapping` | Lọc 46 lớp, dedup theo decoded pixels, cách ly xung đột nhãn xuyên lớp, xuất clean manifest/report/spot-check |
 | `src/data/eda.py` | `clean_manifest.csv`, `label_mapping.json`, seed | Thống kê phân bố 46 lớp, polarity/nét/trọng tâm, cặp dễ nhầm và vẽ biểu đồ EDA tái lập |
-| `dataset`, `preprocessing`, `augmentation` | Manifest, mapping, ảnh, config | Tensor/label theo contract; train-only augmentation |
+| `src/data/augmentation.py` | Ảnh `L`/`RGB`, `AugmentationConfig`, `split` | Biến đổi nhẹ (xoay/dịch/zoom) chỉ cho `train` khi bật; cấm flip; deterministic cho `val`/`test`/`inference` |
+| `dataset`, `preprocessing` | Manifest, mapping, ảnh, config | Tensor/label theo contract (đang hoàn thiện theo PR/task) |
 | `split`, `dataloader` | Records/group writer, seed, config | Split manifests cố định và DataLoader |
 | `src/models/registry.py` | Tên model, số lớp | Chọn builder, không điều khiển training |
 | Các `models/*/model.py` | `num_classes` và ảnh BCHW | Module xuất logits; hiện builder báo chưa triển khai |
