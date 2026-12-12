@@ -12,7 +12,8 @@ Modular Architecture và Separation of Concerns, đủ đơn giản cho nhóm b�
 | `src/data/acquisition.py` | PNG source root và provenance được truyền vào | Xuất snapshot, manifest mã nguồn, checksum, preview và error accounting; chưa mapping/split |
 | `src/data/label_mapping.py` | Codebook ETL7 `JIS X 0201` đã xác minh | Song ánh 46 Hiragana cơ bản ↔ nhãn `0–45` (`gojuon`), loại `0xde`/`0xdf`, đọc/ghi/validate `label_mapping.json` |
 | `src/data/cleaning.py` | PNG source root và `LabelMapping` | Lọc 46 lớp, dedup theo decoded pixels, cách ly xung đột nhãn xuyên lớp, xuất clean manifest/report/spot-check |
-| `dataset`, `preprocessing`, `augmentation` | Manifest, mapping, ảnh, config | Tensor/label theo contract; train-only augmentation |
+| `src/data/preprocessing.py` | Ảnh `L`/`RGB`/`RGBA` và `PreprocessingConfig` | Chuẩn hóa polarity, bbox crop có margin giữ tỷ lệ, resize 64×64 RGB và chuẩn hóa CHW dùng chung cho dataset/inference |
+| `dataset`, `augmentation` | Manifest, mapping, ảnh, config | Tensor/label theo contract; train-only augmentation (còn skeleton) |
 | `split`, `dataloader` | Records/group writer, seed, config | Split manifests cố định và DataLoader |
 | `src/models/registry.py` | Tên model, số lớp | Chọn builder, không điều khiển training |
 | Các `models/*/model.py` | `num_classes` và ảnh BCHW | Module xuất logits; hiện builder báo chưa triển khai |
