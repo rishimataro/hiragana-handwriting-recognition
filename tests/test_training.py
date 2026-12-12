@@ -403,7 +403,7 @@ def test_trainer_epoch_and_validation_loop_with_torch() -> None:
 @pytest.mark.skipif(not HAS_TORCH, reason="PyTorch is not installed in this environment")
 def test_fit_and_smoke_cli_with_synthetic_data(tmp_path: Path) -> None:
     """End-to-end 1-epoch smoke training via run_training produces checkpoints, history, and metadata."""
-    from PIL import Image
+    from PIL import Image, ImageDraw
     from torch import nn
 
     from scripts.train import run_training
@@ -420,7 +420,12 @@ def test_fit_and_smoke_cli_with_synthetic_data(tmp_path: Path) -> None:
             rel_path = f"cls_{label}/{split_name}_{idx}.png"
             img_path = data_root / rel_path
             img_path.parent.mkdir(parents=True, exist_ok=True)
-            img = Image.new("L", (64, 64), color=20 if label == 0 else 230)
+            img = Image.new("L", (64, 64), color=0)
+            draw = ImageDraw.Draw(img)
+            if label == 0:
+                draw.rectangle([12, 26, 52, 38], fill=255)
+            else:
+                draw.rectangle([26, 12, 38, 52], fill=255)
             img.save(img_path)
             rows.append(
                 {
