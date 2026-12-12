@@ -1,0 +1,62 @@
+{
+  "class_order": "gojuon",
+  "data_contract": {
+    "image_size": [
+      64,
+      64
+    ],
+    "input_channels": 3,
+    "label_dtype": "torch.long",
+    "num_classes": 46,
+    "tensor_layout": "BCHW"
+  },
+  "dataset_version": "etl7-hiragana46-clean-v1",
+  "encoding_standard": "JIS_X_0201_8BIT_KANA",
+  "hashes": {
+    "label_mapping_sha256": "9ea20b1e3ab46f81ebb225bdb1556fa69f8b83c329a60a877c13a2f1c3494986",
+    "split_report_sha256": "fb0f3ada15c00267f2578d055b77a0e87f46ba9780530b2f05f4da22356cf207",
+    "test_csv_sha256": "5256de72ac48701ff2507694ec9943117e007fc145e31945e9ac61f7d3253d9f",
+    "train_csv_sha256": "073f406780123bff2b2b2f7f24c3f10fcef0f6b961e377f6a15abeb7f3bea588",
+    "validation_csv_sha256": "0c4f243792a3259a672a0a84147e16c68ae929cf499b55aa8bef99ce015e9c63"
+  },
+  "known_limitations": [
+    "Raw/processed PNGs are excluded from Git tracking and distributed via shared Drive/local setup.",
+    "Supplied ETL7 PNG source does not include writer_id metadata; frozen splits use stratified 70/15/15 (seed=42)."
+  ],
+  "num_classes": 46,
+  "paths": {
+    "clean_directory": "data/processed/etl7_hiragana46_clean_v1",
+    "label_mapping": "data/manifests/label_mapping.json",
+    "manifests": {
+      "test": "data/manifests/test.csv",
+      "train": "data/manifests/train.csv",
+      "validation": "data/manifests/validation.csv"
+    },
+    "raw_directory": "data/raw",
+    "split_report": "data/manifests/split_report.json"
+  },
+  "release_tag": "dataset-v1",
+  "schema_version": 1,
+  "seed": 42,
+  "source_version": "team-etl7-png-20261212",
+  "split_counts": {
+    "test": 2415,
+    "train": 11270,
+    "validation": 2415
+  },
+  "split_digest_sha256": "e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2",
+  "split_method": "stratified",
+  "split_ratios": {
+    "test": 0.15,
+    "train": 0.7,
+    "validation": 0.15
+  },
+  "subset": "etl7-hiragana46",
+  "team_access_verification": {
+    "TV01_nguyenthuylinh05": "pending_confirmation",
+    "TV02_Mintori09": "pending_confirmation",
+    "TV03_TruyenThanhhhh": "pending_confirmation",
+    "TV04_rishimataro": "verified_local"
+  },
+  "total_samples": 16100
+}
