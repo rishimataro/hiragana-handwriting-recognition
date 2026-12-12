@@ -18,6 +18,7 @@ Modular Architecture và Separation of Concerns, đủ đơn giản cho nhóm b�
 | `src/data/augmentation.py` | Ảnh `L`/`RGB`, `AugmentationConfig`, `split` | Biến đổi nhẹ (xoay/dịch/zoom) chỉ cho `train` khi bật; cấm flip; deterministic cho `val`/`test`/`inference` |
 | `src/data/dataset.py` | Split manifests, `data_root`, `label_mapping`, preprocessing/transform | Dataset theo contract `(3, 64, 64)`, nhãn `0–45`, kiểm tra path/ảnh lỗi; tương thích PyTorch khi cài `torch` |
 | `src/data/dataloader.py` | `HiraganaManifestDataset`, `configs/{base,dataset}.yaml`, `DataLoaderConfig` | DataLoader `train` shuffle theo seed; `validation`/`test` không shuffle và không `drop_last` |
+| `src/data/release_validation.py` | `configs/{base,dataset}.yaml`, `data/manifests/*` | Đóng băng metadata Dataset V1, kiểm tra checksum/leakage/coverage và batch end-to-end |
 | `src/models/registry.py` | Tên model, số lớp | Chọn builder, không điều khiển training |
 | Các `models/*/model.py` | `num_classes` và ảnh BCHW | Module xuất logits; hiện builder báo chưa triển khai |
 | `src/training` | Model, loader, resolved config | Training history, checkpoint best/last, early stopping |

@@ -1,14 +1,15 @@
 dataset:
   name: ETL Character Database
-  version: pending-etl-subset
-  subset: null
-  directory: data/processed
+  version: etl7-hiragana46-clean-v1
+  subset: etl7-hiragana46
+  directory: data/processed/etl7_hiragana46_clean_v1
   raw_directory: data/raw
   manifests:
     train: data/manifests/train.csv
     validation: data/manifests/validation.csv
     test: data/manifests/test.csv
   label_mapping: data/manifests/label_mapping.json
+  release_metadata: data/manifests/dataset_v1_release.json
   split:
     status: confirmed
     method: stratified
@@ -18,9 +19,9 @@ dataset:
   preprocessing:
     # Kích thước và số kênh lấy từ base.data_contract; không khai báo lại.
     grayscale_to_rgb: repeat_channels
-    polarity: pending-inspection
+    polarity: bright_foreground
     normalization:
-      status: proposed
+      status: confirmed
       mean: [0.5, 0.5, 0.5]
       std: [0.5, 0.5, 0.5]
   augmentation:

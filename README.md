@@ -2,7 +2,7 @@
 
 Dự án Học máy của nhóm bốn thành viên: nghiên cứu, xây dựng và so sánh các mô hình học sâu nhận diện chữ Hiragana từ ảnh viết tay. Bài toán là supervised learning, multiclass image classification; nguồn dữ liệu là ETL Character Database. Nguồn PNG có 48 mã `JIS X 0201`; DATA-02 đã xác minh codebook, lọc đúng 46 Hiragana cơ bản (`16.100` ảnh, `350` ảnh/lớp) và xuất `data/manifests/label_mapping.json` theo contract 46 lớp (`0–45`).
 
-**Trạng thái:** đã có module setup Colab dùng chung, phần nhập/kiểm chứng nguồn PNG (DATA-01), làm sạch/ánh xạ nhãn 46 lớp (DATA-02), EDA (DATA-03), tiền xử lý dùng chung `src/data/preprocessing.py` (DATA-04), bộ split cố định `train/validation/test` `70/15/15` (`seed=42`, DATA-05), train-only augmentation `src/data/augmentation.py` (DATA-06) và `src/data/dataset.py` + `src/data/dataloader.py` (DATA-07, PR #76 đã MERGED vào `develop`). Bốn kiến trúc, training, evaluation và inference còn skeleton. Chưa huấn luyện hoặc có kết quả thực nghiệm. Cấu hình mặc định là đề xuất khởi đầu, không phải hyperparameter tối ưu.
+**Trạng thái:** đã hoàn thiện toàn bộ data pipeline (`DATA-01`..`DATA-08`, đóng băng **Shared Dataset V1** `etl7-hiragana46-clean-v1` trên `feature/data-08-release-v1`, cùng module setup Colab dùng chung `ENV-01`). Bốn kiến trúc, training, evaluation và inference còn skeleton. Chưa huấn luyện hoặc có kết quả thực nghiệm. Cấu hình mặc định là đề xuất khởi đầu, không phải hyperparameter tối ưu.
 
 ## Mục tiêu và phạm vi
 
