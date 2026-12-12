@@ -4,8 +4,14 @@ Allows all team members to download and import a single Python file in their mod
 notebooks (ResNet-18, VGG, DenseNet-121, MobileNetV3) to:
 1. Inspect Python, PyTorch, TorchVision, and CUDA/GPU availability.
 2. Clone or update the shared repository and install auxiliary dependencies.
-3. Mount Google Drive, create standard artifact paths, and download/extract ETL7.
-4. Fix random seeds (default: 42) and save provenance metadata to Drive.
+3. Mount Google Drive, locate the shared team folder ("Bài tập nhóm", handling both
+   NFC and NFD Vietnamese Unicode names), create standard artifact paths inside it,
+   and extract/download the ETL7 PNG dataset to local Colab SSD.
+4. Fix random seeds (default: 42) and save provenance metadata to the shared Drive.
+
+One-time setup for each team member (before running on Colab):
+    Open https://drive.google.com/drive/folders/1ZBxG4LImxsg-wUIt6VsGNOjrUZbhJciG
+    -> Right-click folder "Bài tập nhóm" -> Organize -> Add shortcut to Drive (My Drive).
 
 Quick usage on Google Colab:
     !wget -q -O environment_setup.py \\
@@ -26,6 +32,7 @@ import platform
 import random
 import subprocess
 import sys
+import unicodedata
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -33,7 +40,14 @@ from typing import Any
 
 DEFAULT_REPO_URL = "https://github.com/rishimataro/hiragana-handwriting-recognition.git"
 DEFAULT_REPO_DIR = Path("/content/hiragana-handwriting-recognition")
-DEFAULT_DRIVE_ROOT = Path("/content/drive/MyDrive/hiragana-handwriting-recognition")
+DEFAULT_TEAM_FOLDER_NAME = "Bài tập nhóm"
+DEFAULT_TEAM_FOLDER_ID = "1ZBxG4LImxsg-wUIt6VsGNOjrUZbhJciG"
+DEFAULT_TEAM_FOLDER_URL = (
+    f"https://drive.google.com/drive/folders/{DEFAULT_TEAM_FOLDER_ID}"
+)
+DEFAULT_PROJECT_SUBDIR = "hiragana-handwriting-recognition"
+DEFAULT_FALLBACK_DRIVE_ROOT = Path("/content/drive/MyDrive/hiragana-handwriting-recognition")
+DEFAULT_ARCHIVE_FILENAME = "Archive.zip"
 DEFAULT_LOCAL_ETL7_ZIP = Path("/content/etl7_dataset.zip")
 DEFAULT_LOCAL_ETL7_DIR = Path("/content/etl7_images")
 DEFAULT_ETL7_GDRIVE_ID = "1XZWR-a34y95PcSG2WWJFVEsh4uoUTKCx"
@@ -50,6 +64,44 @@ DEFAULT_AUX_PACKAGES = (
 def is_colab() -> bool:
     """Return True when running inside a Google Colab runtime."""
     return "google.colab" in sys.modules
+
+
+def _norm_name(name: str) -> str:
+    """Normalize Unicode strings (NFC) and case-fold for robust Vietnamese folder matching."""
+    return unicodedata.normalize("NFC", name).strip().casefold()
+
+
+def find_team_drive_folder(
+    folder_name: str = DEFAULT_TEAM_FOLDER_NAME,
+    search_roots: tuple[Path, ...] = (
+        Path("/content/drive/MyDrive"),
+        Path("/content/drive/Shareddrives"),
+    ),
+) -> Path | None:
+    """Locate the shared team Drive folder (handles NFC and NFD Vietnamese folder names)."""
+    target = _norm_name(folder_name)
+    for root in search_roots:
+        if not root.exists() or not root.is_dir():
+            continue
+        # Check direct children (depth 1) first
+        try:
+            level1 = sorted(root.iterdir(), key=lambda p: p.name)
+        except OSError:
+            continue
+        for entry in level1:
+            if entry.is_dir() and _norm_name(entry.name) == target:
+                return entry
+        # Check one level deeper (depth 2) in case the shortcut was placed inside a folder
+        for entry in level1:
+            if not entry.is_dir():
+                continue
+            try:
+                for sub in sorted(entry.iterdir(), key=lambda p: p.name):
+                    if sub.is_dir() and _norm_name(sub.name) == target:
+                        return sub
+            except OSError:
+                continue
+    return None
 
 
 def check_hardware(verbose: bool = True) -> dict[str, Any]:
@@ -134,7 +186,10 @@ def setup_repo_and_packages(
 
 
 def mount_drive_and_prepare_data(
-    drive_root: str | Path = DEFAULT_DRIVE_ROOT,
+    drive_root: str | Path | None = None,
+    team_folder_name: str = DEFAULT_TEAM_FOLDER_NAME,
+    project_subdir: str = DEFAULT_PROJECT_SUBDIR,
+    require_team_drive: bool = False,
     etl7_gdrive_id: str = DEFAULT_ETL7_GDRIVE_ID,
     local_etl7_zip: str | Path = DEFAULT_LOCAL_ETL7_ZIP,
     local_etl7_dir: str | Path = DEFAULT_LOCAL_ETL7_DIR,
@@ -142,14 +197,42 @@ def mount_drive_and_prepare_data(
     download_dataset: bool = True,
     verbose: bool = True,
 ) -> dict[str, Any]:
-    """Mount Google Drive, build shared paths, and download/extract the ETL7 PNG archive."""
+    """Mount Drive, resolve shared team folder ('Bài tập nhóm'), and prepare ETL7 PNGs."""
     if mount_drive and is_colab():
         from google.colab import drive
 
         drive.mount("/content/drive")
 
-    drive_root_path = Path(drive_root)
+    team_folder_path: Path | None = None
+    using_team_drive = False
+
+    if drive_root is not None:
+        drive_root_path = Path(drive_root)
+    else:
+        team_folder_path = find_team_drive_folder(team_folder_name)
+        if team_folder_path is not None:
+            using_team_drive = True
+            drive_root_path = (
+                team_folder_path / project_subdir if project_subdir else team_folder_path
+            )
+        else:
+            shortcut_msg = (
+                f"Không tìm thấy thư mục nhóm '{team_folder_name}' trong Google Drive đã mount!\n"
+                f"Để lưu chung vào Drive nhóm ({DEFAULT_TEAM_FOLDER_URL}):\n"
+                f"  1) Mở link trên bằng tài khoản Google đang dùng trên Colab.\n"
+                f"  2) Bấm vào tên thư mục '{team_folder_name}' -> Sắp xếp (Organize) "
+                f"-> Thêm lối tắt vào Drive (Add shortcut to Drive) -> chọn 'Drive của tôi' (My Drive).\n"
+                f"  3) Chạy lại cell này."
+            )
+            if require_team_drive:
+                raise FileNotFoundError(shortcut_msg)
+            if verbose:
+                print(f"CẢNH BÁO: {shortcut_msg}")
+                print(f"-> Tạm lưu vào Drive cá nhân: {DEFAULT_FALLBACK_DRIVE_ROOT}")
+            drive_root_path = DEFAULT_FALLBACK_DRIVE_ROOT
+
     paths: dict[str, Path] = {
+        "team_folder": team_folder_path if team_folder_path is not None else drive_root_path,
         "drive_root": drive_root_path,
         "drive_raw": drive_root_path / "data/raw",
         "drive_manifests": drive_root_path / "data/manifests",
@@ -165,25 +248,41 @@ def mount_drive_and_prepare_data(
         if not key.endswith("_zip"):
             path.mkdir(parents=True, exist_ok=True)
 
+    # Prefer extracting Archive.zip directly from the mounted shared team folder if present
     if download_dataset and not any(paths["local_etl7_dir"].iterdir()):
-        import gdown
+        zip_to_extract: Path | None = None
+        if team_folder_path is not None:
+            shared_zip = team_folder_path / DEFAULT_ARCHIVE_FILENAME
+            if shared_zip.exists():
+                zip_to_extract = shared_zip
+                if verbose:
+                    print(f"Sử dụng trực tiếp {shared_zip} từ Drive nhóm...")
 
-        zip_path = paths["local_etl7_zip"]
-        if not zip_path.exists():
-            gdown.download(id=etl7_gdrive_id, output=str(zip_path), quiet=False)
-        with zipfile.ZipFile(zip_path, "r") as zf:
+        if zip_to_extract is None:
+            import gdown
+
+            zip_path = paths["local_etl7_zip"]
+            if not zip_path.exists():
+                gdown.download(id=etl7_gdrive_id, output=str(zip_path), quiet=False)
+            zip_to_extract = zip_path
+
+        with zipfile.ZipFile(zip_to_extract, "r") as zf:
             zf.extractall(paths["local_etl7_dir"])
 
     class_dirs = sorted([d for d in paths["local_etl7_dir"].iterdir() if d.is_dir()])
     total_images = sum(len(list(d.glob("*.png"))) for d in class_dirs)
 
     if verbose:
+        mode_str = "DRIVE NHÓM (Shared)" if using_team_drive else "Drive cá nhân / tùy chỉnh"
+        print(f"Chế độ lưu   : {mode_str}")
         print(f"Drive root   : {drive_root_path}")
         print(f"ETL7 local   : {paths['local_etl7_dir']}")
         print(f"Số thư mục   : {len(class_dirs)} lớp | Tổng số ảnh PNG: {total_images:,}")
 
     return {
         "paths": paths,
+        "using_team_drive": using_team_drive,
+        "team_folder_path": team_folder_path,
         "num_class_dirs": len(class_dirs),
         "total_images": total_images,
         "etl7_gdrive_id": etl7_gdrive_id,
@@ -209,6 +308,7 @@ def save_environment_provenance(
     repo_info: dict[str, Any],
     seed: int = 42,
     etl7_gdrive_id: str = DEFAULT_ETL7_GDRIVE_ID,
+    using_team_drive: bool = False,
     filename: str = "environment_setup.json",
     verbose: bool = True,
 ) -> tuple[dict[str, Any], Path]:
@@ -229,6 +329,8 @@ def save_environment_provenance(
         "cuda_version": hw_info.get("cuda_version"),
         "git_commit_sha": repo_info.get("commit_sha"),
         "git_dirty": repo_info.get("is_dirty"),
+        "using_team_drive": using_team_drive,
+        "team_folder_id": DEFAULT_TEAM_FOLDER_ID,
         "etl7_gdrive_id": etl7_gdrive_id,
         "paths": {k: str(v) for k, v in paths.items()},
     }
@@ -249,7 +351,10 @@ def setup_environment(
     repo_url: str = DEFAULT_REPO_URL,
     repo_dir: str | Path = DEFAULT_REPO_DIR,
     target_commit: str | None = None,
-    drive_root: str | Path = DEFAULT_DRIVE_ROOT,
+    drive_root: str | Path | None = None,
+    team_folder_name: str = DEFAULT_TEAM_FOLDER_NAME,
+    project_subdir: str = DEFAULT_PROJECT_SUBDIR,
+    require_team_drive: bool = False,
     etl7_gdrive_id: str = DEFAULT_ETL7_GDRIVE_ID,
     local_etl7_zip: str | Path = DEFAULT_LOCAL_ETL7_ZIP,
     local_etl7_dir: str | Path = DEFAULT_LOCAL_ETL7_DIR,
@@ -271,6 +376,9 @@ def setup_environment(
     )
     data_info = mount_drive_and_prepare_data(
         drive_root=drive_root,
+        team_folder_name=team_folder_name,
+        project_subdir=project_subdir,
+        require_team_drive=require_team_drive,
         etl7_gdrive_id=etl7_gdrive_id,
         local_etl7_zip=local_etl7_zip,
         local_etl7_dir=local_etl7_dir,
@@ -286,6 +394,7 @@ def setup_environment(
         repo_info=repo_info,
         seed=seed,
         etl7_gdrive_id=etl7_gdrive_id,
+        using_team_drive=data_info["using_team_drive"],
         verbose=verbose,
     )
 
@@ -293,6 +402,8 @@ def setup_environment(
         "seed": seed,
         "device": device,
         "paths": data_info["paths"],
+        "using_team_drive": data_info["using_team_drive"],
+        "team_folder_path": data_info["team_folder_path"],
         "env_info": env_info,
         "env_log_path": log_path,
         "commit_sha": repo_info["commit_sha"],
