@@ -27,6 +27,12 @@ from src.data.dataset import (
 )
 from src.data.label_mapping import build_etl7_hiragana_mapping, write_label_mapping
 from src.data.preprocessing import PreprocessingConfig
+from src.data.release_validation import (
+    build_dataset_v1_release_metadata,
+    validate_dataset_v1_release,
+    write_dataset_v1_release_metadata,
+)
+from src.data.release_validation import main as release_cli_main
 
 HAS_TORCH = importlib.util.find_spec("torch") is not None
 
@@ -417,6 +423,223 @@ def test_build_dataloaders_from_configs_and_inspect_batch(tmp_path: Path) -> Non
         ]
     )
     assert rc == 0
+
+
+def test_data08_release_validation_and_tracked_manifests(tmp_path: Path) -> None:
+    import hashlib
+    import json
+
+    from src.data.augmentation import AugmentationConfig, apply_augmentation
+    from src.data.split import SplitConfig, create_dataset_splits
+
+    # Create synthetic clean dataset covering all 46 classes (3 samples/class = 138 PNGs)
+    clean_root = tmp_path / "clean_v1"
+    manifests_dir = tmp_path / "manifests"
+    mapping = build_etl7_hiragana_mapping(
+        dataset_version="etl7-hiragana46-clean-v1",
+        source_version="synthetic-src",
+    )
+    mapping_path = manifests_dir / "label_mapping.json"
+    write_label_mapping(mapping, mapping_path, overwrite=True)
+
+    clean_manifest = clean_root / "clean_manifest.csv"
+    clean_manifest.parent.mkdir(parents=True, exist_ok=True)
+    clean_rows: list[tuple[str, ...]] = []
+    for entry in mapping.classes:
+        for idx in range(3):
+            rel = f"images/{entry.source_code}/sample_{entry.index:02d}_{idx}.png"
+            img_path = clean_root / rel
+            _draw_char(img_path, offset=idx % 4)
+            raw_bytes = img_path.read_bytes()
+            px_hash = hashlib.sha256(raw_bytes).hexdigest()
+            sid = f"s_{entry.index:02d}_{idx}"
+            clean_rows.append(
+                (
+                    sid,
+                    rel,
+                    str(entry.index),
+                    entry.character,
+                    entry.source_code,
+                    f"{entry.source_code}/{idx:06d}.png",
+                    "",
+                    "64",
+                    "63",
+                    "L",
+                    px_hash,
+                    px_hash,
+                    hashlib.sha256(f"{entry.index}:{idx}".encode()).hexdigest(),
+                )
+            )
+    _write_manifest(
+        clean_manifest,
+        clean_rows,  # type: ignore[arg-type]
+        fieldnames=(
+            "sample_id",
+            "image_path",
+            "label",
+            "character",
+            "source_label",
+            "source_record_id",
+            "writer_id",
+            "width",
+            "height",
+            "mode",
+            "sha256",
+            "source_sha256",
+            "pixel_sha256",
+        ),
+    )
+
+    create_dataset_splits(
+        clean_dir=clean_root,
+        mapping_path=mapping_path,
+        output_dir=manifests_dir,
+        config=SplitConfig(method="stratified", seed=42, overwrite=True),
+    )
+
+    base_cfg = tmp_path / "base.yaml"
+    dataset_cfg = tmp_path / "dataset.yaml"
+    base_cfg.write_text(
+        "\n".join(
+            [
+                "schema_version: 1",
+                "seed: 42",
+                "data_contract:",
+                "  num_classes: 46",
+                "  image_size: [64, 64]",
+                "  input_channels: 3",
+                "  tensor_layout: BCHW",
+                "  label_dtype: torch.long",
+                "training:",
+                "  batch_size: 8",
+                "runtime:",
+                "  num_workers: 0",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    release_meta_path = manifests_dir / "dataset_v1_release.json"
+    dataset_cfg.write_text(
+        "\n".join(
+            [
+                "dataset:",
+                "  name: ETL Character Database",
+                "  version: etl7-hiragana46-clean-v1",
+                "  subset: etl7-hiragana46",
+                f"  directory: {clean_root.as_posix()}",
+                "  manifests:",
+                f"    train: {(manifests_dir / 'train.csv').as_posix()}",
+                f"    validation: {(manifests_dir / 'validation.csv').as_posix()}",
+                f"    test: {(manifests_dir / 'test.csv').as_posix()}",
+                f"  label_mapping: {mapping_path.as_posix()}",
+                f"  release_metadata: {release_meta_path.as_posix()}",
+                "  split:",
+                "    status: confirmed",
+                "    method: stratified",
+                "    train: 0.7",
+                "    validation: 0.15",
+                "    test: 0.15",
+                "  preprocessing:",
+                "    grayscale_to_rgb: repeat_channels",
+                "    polarity: bright_foreground",
+                "    normalization:",
+                "      status: confirmed",
+                "      mean: [0.5, 0.5, 0.5]",
+                "      std: [0.5, 0.5, 0.5]",
+                "  augmentation:",
+                "    scope: train_only",
+                "    enabled: true",
+                "    rotation_degrees: 5",
+                "    translate_fraction: [0.05, 0.05]",
+                "    scale_range: [0.95, 1.05]",
+                "    horizontal_flip: false",
+                "    vertical_flip: false",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    meta = build_dataset_v1_release_metadata(
+        base_config_path=base_cfg,
+        dataset_config_path=dataset_cfg,
+        split_report_path=manifests_dir / "split_report.json",
+    )
+    write_dataset_v1_release_metadata(meta, release_meta_path, overwrite=True)
+
+    # Verify DATA-06 + DATA-07 integration + all 138 images decoded
+    report = validate_dataset_v1_release(
+        base_config_path=base_cfg,
+        dataset_config_path=dataset_cfg,
+        release_metadata_path=release_meta_path,
+        data_root=clean_root,
+        verify_all_images=True,
+        backend="python",
+    )
+    assert report["dataset_version"] == "etl7-hiragana46-clean-v1"
+    assert report["total_samples"] == 138
+    assert report["verified_image_count"] == 138
+    assert report["cross_split_overlap"] == {"sample_id": 0, "source_record_id": 0}
+    assert report["all_classes_present_in_all_splits"] is True
+    assert report["batches"]["train"]["batch_shape"] == [8, 3, 64, 64]
+
+    # Exercise DATA-06 train-only augmentation wired into DATA-07 train dataset
+    aug_cfg = AugmentationConfig(enabled=True, seed=42)
+    loaders = build_dataloaders_from_configs(
+        base_config_path=base_cfg,
+        dataset_config_path=dataset_cfg,
+        data_root=clean_root,
+        train_image_transform=lambda img: apply_augmentation(img, aug_cfg, split="train"),
+        backend="python",
+    )
+    assert inspect_loader_batch(loaders["train"])["has_nan"] is False
+
+    # Detect checksum tamper in release metadata
+    tampered = json.loads(release_meta_path.read_text(encoding="utf-8"))
+    tampered["hashes"]["train_csv_sha256"] = "0" * 64
+    tampered_path = tmp_path / "tampered_release.json"
+    tampered_path.write_text(json.dumps(tampered), encoding="utf-8")
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        validate_dataset_v1_release(
+            base_config_path=base_cfg,
+            dataset_config_path=dataset_cfg,
+            release_metadata_path=tampered_path,
+            data_root=clean_root,
+            sample_batches=False,
+        )
+
+    assert (
+        release_cli_main(
+            [
+                "--base-config",
+                str(base_cfg),
+                "--dataset-config",
+                str(dataset_cfg),
+                "--release-metadata",
+                str(release_meta_path),
+                "--data-root",
+                str(clean_root),
+                "--verify-all-images",
+                "--backend",
+                "python",
+            ]
+        )
+        == 0
+    )
+
+    # Validate the repository's frozen tracked manifests & release metadata (without requiring PNGs in CI)
+    repo_report = validate_dataset_v1_release(
+        base_config_path="configs/base.yaml",
+        dataset_config_path="configs/dataset.yaml",
+        release_metadata_path="data/manifests/dataset_v1_release.json",
+        data_root="data/manifests",
+        verify_all_images=False,
+        sample_batches=False,
+    )
+    assert repo_report["dataset_version"] == "etl7-hiragana46-clean-v1"
+    assert repo_report["total_samples"] == 16100
+    assert repo_report["split_counts"] == {"train": 11270, "validation": 2415, "test": 2415}
+    assert repo_report["cross_split_overlap"] == {"sample_id": 0, "source_record_id": 0}
+    assert repo_report["all_classes_present_in_all_splits"] is True
 
 
 def test_build_dataloader_guards_invalid_split_and_config(tmp_path: Path) -> None:
