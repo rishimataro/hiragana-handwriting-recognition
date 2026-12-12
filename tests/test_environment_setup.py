@@ -21,7 +21,7 @@ def test_resolve_drive_paths_persists_repo_and_dataset_inside_drive(tmp_path: Pa
     )
 
     assert paths["drive_root"] == drive_root
-    assert paths["repo_dir"] == drive_root / "repo"
+    assert paths["repo_dir"] == drive_root
     assert paths["local_etl7_dir"] == drive_root / "data/raw"
     assert paths["drive_raw"] == drive_root / "data/raw"
     assert paths["drive_processed"] == drive_root / "data/processed"
@@ -81,16 +81,15 @@ def test_setup_environment_persists_provenance_to_drive(
     from notebooks.environment_setup import setup_environment
 
     drive_root = tmp_path / "drive_project"
-    repo_dir = drive_root / "repo"
-    repo_dir.mkdir(parents=True)
-    subprocess.run(["git", "-C", str(repo_dir), "init", "-q"], check=True)
+    drive_root.mkdir(parents=True)
+    subprocess.run(["git", "-C", str(drive_root), "init", "-q"], check=True)
     subprocess.run(
-        ["git", "-C", str(repo_dir), "config", "user.email", "ci@test.local"], check=True
+        ["git", "-C", str(drive_root), "config", "user.email", "ci@test.local"], check=True
     )
-    subprocess.run(["git", "-C", str(repo_dir), "config", "user.name", "CI"], check=True)
-    (repo_dir / "README.md").write_text("# test\n", encoding="utf-8")
-    subprocess.run(["git", "-C", str(repo_dir), "add", "README.md"], check=True)
-    subprocess.run(["git", "-C", str(repo_dir), "commit", "-q", "-m", "init"], check=True)
+    subprocess.run(["git", "-C", str(drive_root), "config", "user.name", "CI"], check=True)
+    (drive_root / "README.md").write_text("# test\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(drive_root), "add", "README.md"], check=True)
+    subprocess.run(["git", "-C", str(drive_root), "commit", "-q", "-m", "init"], check=True)
 
     original_cwd = Path.cwd()
     monkeypatch.chdir(original_cwd)
@@ -105,15 +104,64 @@ def test_setup_environment_persists_provenance_to_drive(
             verbose=False,
         )
     finally:
-        os_chdir_restore = original_cwd
         import os
 
-        os.chdir(os_chdir_restore)
+        os.chdir(original_cwd)
 
     assert env["persist_to_drive"] is True
-    assert env["paths"]["repo_dir"] == repo_dir
+    assert env["paths"]["repo_dir"] == drive_root
     assert env["env_log_path"] == drive_root / "artifacts/logs/environment_setup_densenet121.json"
     saved = json.loads(env["env_log_path"].read_text(encoding="utf-8"))
     assert saved["persist_to_drive"] is True
-    assert saved["paths"]["repo_dir"] == str(repo_dir)
+    assert saved["paths"]["repo_dir"] == str(drive_root)
     assert saved["paths"]["local_etl7_dir"] == str(drive_root / "data/raw")
+
+
+def test_setup_environment_clones_into_nonempty_drive_root_preserving_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+    import subprocess
+
+    from notebooks.environment_setup import setup_environment
+
+    # Local upstream repo with tracked files and .gitignore matching project data rules
+    upstream = tmp_path / "upstream"
+    upstream.mkdir()
+    subprocess.run(["git", "-C", str(upstream), "init", "-q", "-b", "main"], check=True)
+    subprocess.run(
+        ["git", "-C", str(upstream), "config", "user.email", "ci@test.local"], check=True
+    )
+    subprocess.run(["git", "-C", str(upstream), "config", "user.name", "CI"], check=True)
+    (upstream / ".gitignore").write_text("/data/raw/**\n/artifacts/**\n", encoding="utf-8")
+    (upstream / "README.md").write_text("# upstream\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(upstream), "add", ".gitignore", "README.md"], check=True)
+    subprocess.run(["git", "-C", str(upstream), "commit", "-q", "-m", "init upstream"], check=True)
+
+    # Pre-populated Drive folder containing data/raw PNGs before .git exists
+    drive_root = tmp_path / "Bai tap nhom" / "hiragana-handwriting-recognition"
+    existing_png = drive_root / "data/raw/0xb1/000001.png"
+    existing_png.parent.mkdir(parents=True)
+    existing_png.write_bytes(b"png-bytes")
+
+    original_cwd = Path.cwd()
+    monkeypatch.chdir(original_cwd)
+    try:
+        env = setup_environment(
+            model_name="MobileNetV3",
+            repo_url=str(upstream),
+            drive_root=drive_root,
+            install_deps=False,
+            mount_drive=False,
+            download_dataset=False,
+            persist_to_drive=True,
+            verbose=False,
+        )
+    finally:
+        os.chdir(original_cwd)
+
+    assert (drive_root / ".git").is_dir()
+    assert (drive_root / "README.md").is_file()
+    assert existing_png.read_bytes() == b"png-bytes"
+    assert env["paths"]["repo_dir"] == drive_root
+    assert env["is_dirty"] is False

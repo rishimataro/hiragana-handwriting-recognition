@@ -4,9 +4,10 @@ Allows all team members to import a single Python module in their model notebook
 (ResNet-18, VGG-16, DenseNet-121, MobileNetV3-Small) to:
 1. Mount Google Drive first and auto-create a shortcut to the shared team folder
    ("Bài tập nhóm") via Google Drive API v3 if missing.
-2. Persist the cloned repository, downloaded/extracted ETL7 PNGs, processed clean
-   directory, per-model artifacts, checkpoints, and provenance logs directly inside
-   Google Drive (never relying on ephemeral Colab ``/content`` runtime storage).
+2. Persist the repository, downloaded/extracted ETL7 PNGs, processed clean
+   directory, per-model artifacts, checkpoints, and provenance logs all inside
+   one unified ``drive_root`` folder on Google Drive (never relying on ephemeral
+   Colab ``/content`` runtime storage).
 3. Inspect Python, PyTorch, TorchVision, and CUDA/GPU availability and install
    auxiliary dependencies without overwriting Colab's CUDA PyTorch build.
 4. Fix random seeds (default: 42) and save provenance metadata per model to Drive.
@@ -181,7 +182,7 @@ def resolve_drive_paths(
     team_path = Path(team_folder_path) if team_folder_path is not None else drive_root_path
 
     if persist_to_drive:
-        resolved_repo = Path(repo_dir) if repo_dir is not None else (drive_root_path / "repo")
+        resolved_repo = Path(repo_dir) if repo_dir is not None else drive_root_path
         resolved_etl7_dir = (
             Path(local_etl7_dir) if local_etl7_dir is not None else (drive_root_path / "data/raw")
         )
@@ -351,6 +352,29 @@ def check_hardware(verbose: bool = True) -> dict[str, Any]:
     return info
 
 
+def _detect_remote_default_branch(repo_path: Path) -> str:
+    """Resolve the default branch name fetched from origin (prefers 'main')."""
+    refs = subprocess.check_output(
+        [
+            "git",
+            "-C",
+            str(repo_path),
+            "for-each-ref",
+            "--format=%(refname:short)",
+            "refs/remotes/origin",
+        ],
+        text=True,
+    ).splitlines()
+    candidates = [ref.removeprefix("origin/") for ref in refs if ref != "origin/HEAD"]
+    if "main" in candidates:
+        return "main"
+    if "master" in candidates:
+        return "master"
+    if candidates:
+        return candidates[0]
+    raise RuntimeError(f"No remote branches found under {repo_path} for origin")
+
+
 def setup_repo_and_packages(
     repo_url: str = DEFAULT_REPO_URL,
     repo_dir: str | Path = DEFAULT_REPO_DIR,
@@ -363,8 +387,36 @@ def setup_repo_and_packages(
     """Clone or update the repository at repo_dir, install aux packages, and log Git state."""
     repo_path = Path(repo_dir)
     if not (repo_path / ".git").exists():
-        repo_path.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["git", "clone", repo_url, str(repo_path)], check=True)
+        if not repo_path.exists() or not any(repo_path.iterdir()):
+            repo_path.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["git", "clone", repo_url, str(repo_path)], check=True)
+        else:
+            # Non-empty Drive directory (already contains data/, artifacts/, etc.):
+            # initialize Git in place without overwriting untracked/ignored data files.
+            subprocess.run(["git", "init", "-q", str(repo_path)], check=True)
+            remotes = subprocess.check_output(
+                ["git", "-C", str(repo_path), "remote"], text=True
+            ).split()
+            remote_cmd = ["git", "-C", str(repo_path), "remote"]
+            if "origin" in remotes:
+                subprocess.run([*remote_cmd, "set-url", "origin", repo_url], check=True)
+            else:
+                subprocess.run([*remote_cmd, "add", "origin", repo_url], check=True)
+            subprocess.run(["git", "-C", str(repo_path), "fetch", "origin"], check=True)
+            default_branch = _detect_remote_default_branch(repo_path)
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(repo_path),
+                    "checkout",
+                    "-f",
+                    "-B",
+                    default_branch,
+                    f"origin/{default_branch}",
+                ],
+                check=True,
+            )
     elif pull_main:
         current_branch = subprocess.check_output(
             ["git", "-C", str(repo_path), "rev-parse", "--abbrev-ref", "HEAD"],
