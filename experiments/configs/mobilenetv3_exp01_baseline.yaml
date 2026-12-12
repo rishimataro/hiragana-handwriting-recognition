@@ -1,0 +1,13 @@
+experiment:
+  name: exp01_baseline
+  variant: baseline
+  description: "MNV-04 baseline: train from scratch, 30 epochs, Adam lr=0.001, no augmentation."
+training:
+  epochs: 30
+  learning_rate: 0.001
+  optimizer:
+    name: adam
+    weight_decay: 0.0
+dataset:
+  augmentation:
+    enabled: false

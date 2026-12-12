@@ -1,0 +1,13 @@
+experiment:
+  name: exp03_aug
+  variant: lr-0p0003-aug
+  description: "MNV-05 augmentation experiment: train-only conservative affine augmentation enabled."
+training:
+  epochs: 30
+  learning_rate: 0.0003
+  optimizer:
+    name: adam
+    weight_decay: 0.0
+dataset:
+  augmentation:
+    enabled: true
