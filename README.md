@@ -1,8 +1,8 @@
 # Hiragana Handwriting Recognition
 
-Dự án Học máy của nhóm bốn thành viên: nghiên cứu, xây dựng và so sánh các mô hình học sâu nhận diện chữ Hiragana từ ảnh viết tay. Bài toán là supervised learning, multiclass image classification; nguồn dữ liệu là ETL Character Database. Nguồn PNG đang có 48 mã; contract mô hình hiện vẫn là 46 lớp, cần xác nhận mapping/chọn lớp ở DATA-02.
+Dự án Học máy của nhóm bốn thành viên: nghiên cứu, xây dựng và so sánh các mô hình học sâu nhận diện chữ Hiragana từ ảnh viết tay. Bài toán là supervised learning, multiclass image classification; nguồn dữ liệu là ETL Character Database. Nguồn PNG có 48 mã `JIS X 0201`; DATA-02 đã xác minh codebook, lọc đúng 46 Hiragana cơ bản (`16.100` ảnh, `350` ảnh/lớp) và xuất `data/manifests/label_mapping.json` theo contract 46 lớp (`0–45`).
 
-**Trạng thái:** đã có module setup Colab dùng chung và phần nhập/kiểm chứng nguồn PNG cho DATA-01. Dataset local do người dùng cung cấp; mapping/split, bốn kiến trúc, training, evaluation và inference còn skeleton. Chưa huấn luyện hoặc có kết quả thực nghiệm. Cấu hình mặc định là đề xuất khởi đầu, không phải hyperparameter tối ưu.
+**Trạng thái:** đã có module setup Colab dùng chung, phần nhập/kiểm chứng nguồn PNG (DATA-01) và làm sạch/ánh xạ nhãn 46 lớp (DATA-02). Split manifests (`train/validation/test`), bốn kiến trúc, training, evaluation và inference còn skeleton. Chưa huấn luyện hoặc có kết quả thực nghiệm. Cấu hình mặc định là đề xuất khởi đầu, không phải hyperparameter tối ưu.
 
 ## Mục tiêu và phạm vi
 
