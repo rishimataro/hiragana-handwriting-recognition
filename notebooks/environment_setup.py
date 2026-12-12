@@ -1,23 +1,27 @@
 """Shared Google Colab environment setup module for Hiragana Handwriting Recognition.
 
-Allows all team members to download and import a single Python file in their model
-notebooks (ResNet-18, VGG, DenseNet-121, MobileNetV3) to:
-1. Inspect Python, PyTorch, TorchVision, and CUDA/GPU availability.
-2. Clone or update the shared repository and install auxiliary dependencies.
-3. Mount Google Drive, automatically create a shortcut to the shared team folder
-   ("Bài tập nhóm") via Google Drive API v3 if missing (no manual Drive clicks!),
-   prepare isolated per-model artifact paths, and extract ETL7 PNGs to Colab SSD.
+Allows all team members to import a single Python module in their model notebooks
+(ResNet-18, VGG-16, DenseNet-121, MobileNetV3-Small) to:
+1. Mount Google Drive first and auto-create a shortcut to the shared team folder
+   ("Bài tập nhóm") via Google Drive API v3 if missing.
+2. Persist the cloned repository, downloaded/extracted ETL7 PNGs, processed clean
+   directory, per-model artifacts, checkpoints, and provenance logs directly inside
+   Google Drive (never relying on ephemeral Colab ``/content`` runtime storage).
+3. Inspect Python, PyTorch, TorchVision, and CUDA/GPU availability and install
+   auxiliary dependencies without overwriting Colab's CUDA PyTorch build.
 4. Fix random seeds (default: 42) and save provenance metadata per model to Drive.
 
 Quick usage on Google Colab (each member sets their own model_name):
-    !wget -q -O /content/environment_setup.py \\
+    !wget -q -O /tmp/environment_setup.py \\
       https://raw.githubusercontent.com/rishimataro/hiragana-handwriting-recognition/main/notebooks/environment_setup.py
-    from environment_setup import setup_environment
+    import importlib.util, sys
+    spec = importlib.util.spec_from_file_location("environment_setup", "/tmp/environment_setup.py")
+    environment_setup = importlib.util.module_from_spec(spec); spec.loader.exec_module(environment_setup)
 
-    env = setup_environment(model_name="densenet121")
+    env = environment_setup.setup_environment(model_name="mobilenetv3")
     SEED = env["seed"]
     DEVICE = env["device"]
-    PATHS = env["paths"]
+    PATHS = env["paths"]   # repo_dir, drive_raw, drive_clean, model_checkpoints, ...
 """
 
 from __future__ import annotations
@@ -121,7 +125,6 @@ def ensure_team_drive_shortcut_colab(
         auth.authenticate_user()
         service = build("drive", "v3", cache_discovery=False)
 
-        # Avoid creating duplicate shortcuts in My Drive root
         query = (
             "mimeType = 'application/vnd.google-apps.shortcut' "
             "and 'root' in parents and trashed = false"
@@ -163,24 +166,172 @@ def ensure_team_drive_shortcut_colab(
         return False
 
 
+def resolve_drive_paths(
+    *,
+    drive_root: str | Path,
+    team_folder_path: str | Path | None = None,
+    model_name: str | None = None,
+    repo_dir: str | Path | None = None,
+    local_etl7_zip: str | Path | None = None,
+    local_etl7_dir: str | Path | None = None,
+    persist_to_drive: bool = True,
+) -> dict[str, Path]:
+    """Compute canonical project directories, persisting inside Google Drive by default."""
+    drive_root_path = Path(drive_root)
+    team_path = Path(team_folder_path) if team_folder_path is not None else drive_root_path
+
+    if persist_to_drive:
+        resolved_repo = Path(repo_dir) if repo_dir is not None else (drive_root_path / "repo")
+        resolved_etl7_dir = (
+            Path(local_etl7_dir) if local_etl7_dir is not None else (drive_root_path / "data/raw")
+        )
+        resolved_etl7_zip = (
+            Path(local_etl7_zip)
+            if local_etl7_zip is not None
+            else (drive_root_path / "downloads" / DEFAULT_ARCHIVE_FILENAME)
+        )
+    else:
+        resolved_repo = Path(repo_dir) if repo_dir is not None else DEFAULT_REPO_DIR
+        resolved_etl7_dir = (
+            Path(local_etl7_dir) if local_etl7_dir is not None else DEFAULT_LOCAL_ETL7_DIR
+        )
+        resolved_etl7_zip = (
+            Path(local_etl7_zip) if local_etl7_zip is not None else DEFAULT_LOCAL_ETL7_ZIP
+        )
+
+    paths: dict[str, Path] = {
+        "team_folder": team_path,
+        "drive_root": drive_root_path,
+        "repo_dir": resolved_repo,
+        "drive_raw": drive_root_path / "data/raw",
+        "drive_processed": drive_root_path / "data/processed",
+        "drive_clean": drive_root_path / "data/processed/etl7_hiragana46_clean_v1",
+        "drive_manifests": drive_root_path / "data/manifests",
+        "drive_downloads": drive_root_path / "downloads",
+        "checkpoints": drive_root_path / "artifacts/checkpoints",
+        "logs": drive_root_path / "artifacts/logs",
+        "metrics": drive_root_path / "artifacts/metrics",
+        "figures": drive_root_path / "artifacts/figures",
+        "local_etl7_zip": resolved_etl7_zip,
+        "local_etl7_dir": resolved_etl7_dir,
+    }
+
+    if model_name:
+        safe_model = model_name.strip().lower().replace(" ", "_")
+        model_dir = drive_root_path / "artifacts" / safe_model
+        paths["model_artifacts"] = model_dir
+        paths["model_checkpoints"] = model_dir / "checkpoints_per_epoch"
+
+    return paths
+
+
+def _safe_extract_zip(zip_path: Path, dest_dir: Path) -> None:
+    """Safely extract a zip archive into dest_dir while rejecting path-traversal entries."""
+    dest_resolved = dest_dir.resolve()
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        for member in zf.infolist():
+            member_path = Path(member.filename)
+            if member_path.is_absolute() or ".." in member_path.parts:
+                raise ValueError(f"Unsafe zip archive entry path: {member.filename!r}")
+            target = (dest_resolved / member_path).resolve()
+            try:
+                target.relative_to(dest_resolved)
+            except ValueError as exc:
+                raise ValueError(
+                    f"Unsafe zip archive entry escaping destination: {member.filename!r}"
+                ) from exc
+        zf.extractall(dest_resolved)
+
+
+def _resolve_drive_location(
+    *,
+    drive_root: str | Path | None = None,
+    team_folder_path: str | Path | None = None,
+    team_folder_name: str = DEFAULT_TEAM_FOLDER_NAME,
+    team_folder_id: str = DEFAULT_TEAM_FOLDER_ID,
+    project_subdir: str = DEFAULT_PROJECT_SUBDIR,
+    auto_create_shortcut: bool = True,
+    require_team_drive: bool = False,
+    mount_drive: bool = True,
+    verbose: bool = True,
+) -> tuple[Path, Path | None, bool]:
+    """Mount Drive on Colab if enabled and resolve the persistent Drive root directory."""
+    if mount_drive and is_colab():
+        from google.colab import drive
+
+        drive.mount("/content/drive")
+
+    resolved_team = Path(team_folder_path) if team_folder_path is not None else None
+    using_team_drive = resolved_team is not None
+
+    if drive_root is not None:
+        return Path(drive_root), resolved_team, using_team_drive
+
+    resolved_team = find_team_drive_folder(team_folder_name)
+    if resolved_team is None and auto_create_shortcut and is_colab():
+        created = ensure_team_drive_shortcut_colab(
+            folder_id=team_folder_id,
+            folder_name=team_folder_name,
+            verbose=verbose,
+        )
+        if created:
+            from google.colab import drive
+
+            drive.mount("/content/drive", force_remount=True)
+            for _ in range(5):
+                resolved_team = find_team_drive_folder(team_folder_name)
+                if resolved_team is not None:
+                    break
+                time.sleep(2.0)
+
+    if resolved_team is not None:
+        using_team_drive = True
+        drive_root_path = resolved_team / project_subdir if project_subdir else resolved_team
+        return drive_root_path, resolved_team, using_team_drive
+
+    shortcut_msg = (
+        f"Không tìm thấy thư mục nhóm '{team_folder_name}' trong Google Drive đã mount!\n"
+        f"Hãy kiểm tra Gmail đang chạy Colab đã được chia sẻ quyền Editor cho:\n"
+        f"  {DEFAULT_TEAM_FOLDER_URL}"
+    )
+    if require_team_drive:
+        raise FileNotFoundError(shortcut_msg)
+    if verbose:
+        print(f"CẢNH BÁO: {shortcut_msg}")
+        print(f"-> Tạm lưu vào Drive cá nhân: {DEFAULT_FALLBACK_DRIVE_ROOT}")
+    return DEFAULT_FALLBACK_DRIVE_ROOT, None, False
+
+
 def check_hardware(verbose: bool = True) -> dict[str, Any]:
     """Inspect Python, PyTorch, TorchVision, CUDA, and GPU availability."""
-    import torch
-    import torchvision
-
-    cuda_avail = torch.cuda.is_available()
+    torch_version: str | None = None
+    torchvision_version: str | None = None
+    cuda_version: str | None = None
+    cuda_avail = False
     gpu_name: str | None = None
     vram_gb: float | None = None
-    if cuda_avail:
-        gpu_name = torch.cuda.get_device_name(0)
-        vram_gb = round(torch.cuda.get_device_properties(0).total_memory / (1024**3), 2)
+
+    try:
+        import torch
+        import torchvision
+
+        torch_version = torch.__version__
+        torchvision_version = torchvision.__version__
+        cuda_version = torch.version.cuda
+        cuda_avail = torch.cuda.is_available()
+        if cuda_avail:
+            gpu_name = torch.cuda.get_device_name(0)
+            vram_gb = round(torch.cuda.get_device_properties(0).total_memory / (1024**3), 2)
+    except ImportError:
+        pass
 
     info: dict[str, Any] = {
         "python_version": sys.version.split()[0],
         "platform": platform.platform(),
-        "torch_version": torch.__version__,
-        "torchvision_version": torchvision.__version__,
-        "cuda_version": torch.version.cuda,
+        "torch_version": torch_version,
+        "torchvision_version": torchvision_version,
+        "cuda_version": cuda_version,
         "cuda_available": cuda_avail,
         "gpu_name": gpu_name,
         "vram_gb": vram_gb,
@@ -192,7 +343,7 @@ def check_hardware(verbose: bool = True) -> dict[str, Any]:
         print(f"TorchVision  : {info['torchvision_version']}")
         print(f"CUDA version : {info['cuda_version']}")
         print(f"CUDA avail   : {info['cuda_available']}")
-        if cuda_avail:
+        if cuda_avail and gpu_name is not None and vram_gb is not None:
             print(f"GPU          : {gpu_name} ({vram_gb:.2f} GB VRAM)")
         else:
             print("CẢNH BÁO: Đang chạy CPU! Vào Runtime -> Change runtime type -> chọn GPU.")
@@ -206,14 +357,25 @@ def setup_repo_and_packages(
     target_commit: str | None = None,
     install_deps: bool = True,
     aux_packages: tuple[str, ...] = DEFAULT_AUX_PACKAGES,
+    pull_main: bool = True,
     verbose: bool = True,
 ) -> dict[str, Any]:
-    """Clone or pull the repository, install auxiliary packages, and record Git provenance."""
+    """Clone or update the repository at repo_dir, install aux packages, and log Git state."""
     repo_path = Path(repo_dir)
-    if not repo_path.exists():
+    if not (repo_path / ".git").exists():
+        repo_path.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["git", "clone", repo_url, str(repo_path)], check=True)
-    else:
-        subprocess.run(["git", "-C", str(repo_path), "pull", "origin", "main"], check=True)
+    elif pull_main:
+        current_branch = subprocess.check_output(
+            ["git", "-C", str(repo_path), "rev-parse", "--abbrev-ref", "HEAD"],
+            text=True,
+        ).strip()
+        remotes = subprocess.check_output(
+            ["git", "-C", str(repo_path), "remote"],
+            text=True,
+        ).split()
+        if current_branch == "main" and "origin" in remotes:
+            subprocess.run(["git", "-C", str(repo_path), "pull", "origin", "main"], check=True)
 
     if target_commit:
         subprocess.run(["git", "-C", str(repo_path), "checkout", target_commit], check=True)
@@ -246,6 +408,7 @@ def setup_repo_and_packages(
 
 def mount_drive_and_prepare_data(
     drive_root: str | Path | None = None,
+    team_folder_path: str | Path | None = None,
     model_name: str | None = None,
     team_folder_name: str = DEFAULT_TEAM_FOLDER_NAME,
     team_folder_id: str = DEFAULT_TEAM_FOLDER_ID,
@@ -253,89 +416,46 @@ def mount_drive_and_prepare_data(
     auto_create_shortcut: bool = True,
     require_team_drive: bool = False,
     etl7_gdrive_id: str = DEFAULT_ETL7_GDRIVE_ID,
-    local_etl7_zip: str | Path = DEFAULT_LOCAL_ETL7_ZIP,
-    local_etl7_dir: str | Path = DEFAULT_LOCAL_ETL7_DIR,
+    repo_dir: str | Path | None = None,
+    local_etl7_zip: str | Path | None = None,
+    local_etl7_dir: str | Path | None = None,
     mount_drive: bool = True,
     download_dataset: bool = True,
+    persist_to_drive: bool = True,
     verbose: bool = True,
 ) -> dict[str, Any]:
-    """Mount Drive, auto-link shared team folder ('Bài tập nhóm'), and prepare ETL7 PNGs."""
-    if mount_drive and is_colab():
-        from google.colab import drive
-
-        drive.mount("/content/drive")
-
-    team_folder_path: Path | None = None
-    using_team_drive = False
-
-    if drive_root is not None:
-        drive_root_path = Path(drive_root)
-    else:
-        team_folder_path = find_team_drive_folder(team_folder_name)
-
-        # If shortcut is missing on Colab, automatically create it via Drive API v3 and remount!
-        if team_folder_path is None and auto_create_shortcut and is_colab():
-            created = ensure_team_drive_shortcut_colab(
-                folder_id=team_folder_id,
-                folder_name=team_folder_name,
-                verbose=verbose,
-            )
-            if created:
-                from google.colab import drive
-
-                drive.mount("/content/drive", force_remount=True)
-                for _ in range(5):
-                    team_folder_path = find_team_drive_folder(team_folder_name)
-                    if team_folder_path is not None:
-                        break
-                    time.sleep(2.0)
-
-        if team_folder_path is not None:
-            using_team_drive = True
-            drive_root_path = (
-                team_folder_path / project_subdir if project_subdir else team_folder_path
-            )
-        else:
-            shortcut_msg = (
-                f"Không tìm thấy thư mục nhóm '{team_folder_name}' trong Google Drive đã mount!\n"
-                f"Hãy kiểm tra Gmail đang chạy Colab đã được chia sẻ quyền Editor cho:\n"
-                f"  {DEFAULT_TEAM_FOLDER_URL}"
-            )
-            if require_team_drive:
-                raise FileNotFoundError(shortcut_msg)
-            if verbose:
-                print(f"CẢNH BÁO: {shortcut_msg}")
-                print(f"-> Tạm lưu vào Drive cá nhân: {DEFAULT_FALLBACK_DRIVE_ROOT}")
-            drive_root_path = DEFAULT_FALLBACK_DRIVE_ROOT
-
-    paths: dict[str, Path] = {
-        "team_folder": team_folder_path if team_folder_path is not None else drive_root_path,
-        "drive_root": drive_root_path,
-        "drive_raw": drive_root_path / "data/raw",
-        "drive_manifests": drive_root_path / "data/manifests",
-        "checkpoints": drive_root_path / "artifacts/checkpoints",
-        "logs": drive_root_path / "artifacts/logs",
-        "metrics": drive_root_path / "artifacts/metrics",
-        "figures": drive_root_path / "artifacts/figures",
-        "local_etl7_zip": Path(local_etl7_zip),
-        "local_etl7_dir": Path(local_etl7_dir),
-    }
-
-    if model_name:
-        safe_model = model_name.strip().lower().replace(" ", "_")
-        model_dir = drive_root_path / "artifacts" / safe_model
-        paths["model_artifacts"] = model_dir
-        paths["model_checkpoints"] = model_dir / "checkpoints_per_epoch"
+    """Mount Drive, link team folder, and prepare persistent ETL7 dataset paths on Drive."""
+    drive_root_path, resolved_team, using_team_drive = _resolve_drive_location(
+        drive_root=drive_root,
+        team_folder_path=team_folder_path,
+        team_folder_name=team_folder_name,
+        team_folder_id=team_folder_id,
+        project_subdir=project_subdir,
+        auto_create_shortcut=auto_create_shortcut,
+        require_team_drive=require_team_drive,
+        mount_drive=mount_drive,
+        verbose=verbose,
+    )
+    paths = resolve_drive_paths(
+        drive_root=drive_root_path,
+        team_folder_path=resolved_team,
+        model_name=model_name,
+        repo_dir=repo_dir,
+        local_etl7_zip=local_etl7_zip,
+        local_etl7_dir=local_etl7_dir,
+        persist_to_drive=persist_to_drive,
+    )
 
     for key, path in paths.items():
-        if not key.endswith("_zip"):
+        if key != "repo_dir" and not key.endswith("_zip"):
             path.mkdir(parents=True, exist_ok=True)
 
-    # Prefer extracting Archive.zip directly from the mounted shared team folder if present
-    if download_dataset and not any(paths["local_etl7_dir"].iterdir()):
+    etl7_target_dir = paths["local_etl7_dir"]
+    has_extracted_dirs = any(p.is_dir() for p in etl7_target_dir.iterdir())
+    if download_dataset and not has_extracted_dirs:
         zip_to_extract: Path | None = None
-        if team_folder_path is not None:
-            shared_zip = team_folder_path / DEFAULT_ARCHIVE_FILENAME
+        if resolved_team is not None:
+            shared_zip = resolved_team / DEFAULT_ARCHIVE_FILENAME
             if shared_zip.exists():
                 zip_to_extract = shared_zip
                 if verbose:
@@ -345,29 +465,31 @@ def mount_drive_and_prepare_data(
             import gdown
 
             zip_path = paths["local_etl7_zip"]
+            zip_path.parent.mkdir(parents=True, exist_ok=True)
             if not zip_path.exists():
                 gdown.download(id=etl7_gdrive_id, output=str(zip_path), quiet=False)
             zip_to_extract = zip_path
 
-        with zipfile.ZipFile(zip_to_extract, "r") as zf:
-            zf.extractall(paths["local_etl7_dir"])
+        _safe_extract_zip(zip_to_extract, etl7_target_dir)
 
-    class_dirs = sorted([d for d in paths["local_etl7_dir"].iterdir() if d.is_dir()])
+    class_dirs = sorted([d for d in etl7_target_dir.iterdir() if d.is_dir()])
     total_images = sum(len(list(d.glob("*.png"))) for d in class_dirs)
 
     if verbose:
         mode_str = "DRIVE NHÓM (Shared)" if using_team_drive else "Drive cá nhân / tùy chỉnh"
-        print(f"Chế độ lưu   : {mode_str}")
+        print(f"Chế độ lưu   : {mode_str} (persist_to_drive={persist_to_drive})")
         print(f"Drive root   : {drive_root_path}")
+        print(f"Repo dir     : {paths['repo_dir']}")
         if "model_artifacts" in paths:
             print(f"Model dir    : {paths['model_artifacts']}")
-        print(f"ETL7 local   : {paths['local_etl7_dir']}")
+        print(f"ETL7 raw dir : {etl7_target_dir}")
+        print(f"ETL7 clean   : {paths['drive_clean']}")
         print(f"Số thư mục   : {len(class_dirs)} lớp | Tổng số ảnh PNG: {total_images:,}")
 
     return {
         "paths": paths,
         "using_team_drive": using_team_drive,
-        "team_folder_path": team_folder_path,
+        "team_folder_path": resolved_team,
         "num_class_dirs": len(class_dirs),
         "total_images": total_images,
         "etl7_gdrive_id": etl7_gdrive_id,
@@ -376,15 +498,23 @@ def mount_drive_and_prepare_data(
 
 def seed_everything(seed: int = 42) -> None:
     """Fix Python, NumPy, and PyTorch random seeds for reproducible experiments."""
-    import numpy as np
-    import torch
-
     random.seed(seed)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
-    torch.cuda.manual_seed_all(seed)
-    torch.backends.cudnn.deterministic = True
-    torch.backends.cudnn.benchmark = False
+    try:
+        import numpy as np
+
+        np.random.seed(seed)
+    except ImportError:
+        pass
+    try:
+        import torch
+
+        torch.manual_seed(seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(seed)
+        torch.backends.cudnn.deterministic = True
+        torch.backends.cudnn.benchmark = False
+    except ImportError:
+        pass
 
 
 def save_environment_provenance(
@@ -395,20 +525,26 @@ def save_environment_provenance(
     model_name: str | None = None,
     etl7_gdrive_id: str = DEFAULT_ETL7_GDRIVE_ID,
     using_team_drive: bool = False,
+    persist_to_drive: bool = True,
     filename: str | None = None,
     verbose: bool = True,
 ) -> tuple[dict[str, Any], Path]:
-    """Write environment and reproducibility metadata JSON to the shared logs folder."""
-    import torch
+    """Write environment and reproducibility metadata JSON to the shared Drive logs folder."""
+    device_str = "cpu"
+    try:
+        import torch
 
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device_str = str(torch.device("cuda" if torch.cuda.is_available() else "cpu"))
+    except ImportError:
+        pass
+
     vn_tz = timezone(timedelta(hours=7))
     env_info: dict[str, Any] = {
         "timestamp_vn": datetime.now(vn_tz).isoformat(),
         "model_name": model_name,
         "seed": seed,
         "deterministic": True,
-        "device": str(device),
+        "device": device_str,
         "gpu_name": hw_info.get("gpu_name"),
         "python_version": hw_info.get("python_version"),
         "torch_version": hw_info.get("torch_version"),
@@ -417,6 +553,7 @@ def save_environment_provenance(
         "git_commit_sha": repo_info.get("commit_sha"),
         "git_dirty": repo_info.get("is_dirty"),
         "using_team_drive": using_team_drive,
+        "persist_to_drive": persist_to_drive,
         "team_folder_id": DEFAULT_TEAM_FOLDER_ID,
         "etl7_gdrive_id": etl7_gdrive_id,
         "paths": {k: str(v) for k, v in paths.items()},
@@ -424,14 +561,17 @@ def save_environment_provenance(
 
     if filename is None:
         safe_model = model_name.strip().lower().replace(" ", "_") if model_name else ""
-        filename = f"environment_setup_{safe_model}.json" if safe_model else "environment_setup.json"
+        filename = (
+            f"environment_setup_{safe_model}.json" if safe_model else "environment_setup.json"
+        )
 
     log_path = paths["logs"] / filename
+    log_path.parent.mkdir(parents=True, exist_ok=True)
     with open(log_path, "w", encoding="utf-8") as f:
         json.dump(env_info, f, indent=2, ensure_ascii=False)
 
     if verbose:
-        print(f"Đã cố định SEED = {seed} | DEVICE = {device}")
+        print(f"Đã cố định SEED = {seed} | DEVICE = {device_str}")
         print(f"Đã lưu environment provenance tại: {log_path}")
 
     return env_info, log_path
@@ -441,7 +581,7 @@ def setup_environment(
     seed: int = 42,
     model_name: str | None = None,
     repo_url: str = DEFAULT_REPO_URL,
-    repo_dir: str | Path = DEFAULT_REPO_DIR,
+    repo_dir: str | Path | None = None,
     target_commit: str | None = None,
     drive_root: str | Path | None = None,
     team_folder_name: str = DEFAULT_TEAM_FOLDER_NAME,
@@ -450,24 +590,16 @@ def setup_environment(
     auto_create_shortcut: bool = True,
     require_team_drive: bool = False,
     etl7_gdrive_id: str = DEFAULT_ETL7_GDRIVE_ID,
-    local_etl7_zip: str | Path = DEFAULT_LOCAL_ETL7_ZIP,
-    local_etl7_dir: str | Path = DEFAULT_LOCAL_ETL7_DIR,
+    local_etl7_zip: str | Path | None = None,
+    local_etl7_dir: str | Path | None = None,
     install_deps: bool = True,
     mount_drive: bool = True,
     download_dataset: bool = True,
+    persist_to_drive: bool = True,
     verbose: bool = True,
 ) -> dict[str, Any]:
-    """Run all 4 shared setup steps and return seed, device, paths, and provenance info."""
-    import torch
-
+    """Mount Drive first, persist repo/data on Drive, seed RNGs, and log provenance."""
     hw_info = check_hardware(verbose=verbose)
-    repo_info = setup_repo_and_packages(
-        repo_url=repo_url,
-        repo_dir=repo_dir,
-        target_commit=target_commit,
-        install_deps=install_deps,
-        verbose=verbose,
-    )
     data_info = mount_drive_and_prepare_data(
         drive_root=drive_root,
         model_name=model_name,
@@ -477,14 +609,31 @@ def setup_environment(
         auto_create_shortcut=auto_create_shortcut,
         require_team_drive=require_team_drive,
         etl7_gdrive_id=etl7_gdrive_id,
+        repo_dir=repo_dir,
         local_etl7_zip=local_etl7_zip,
         local_etl7_dir=local_etl7_dir,
         mount_drive=mount_drive,
         download_dataset=download_dataset,
+        persist_to_drive=persist_to_drive,
+        verbose=verbose,
+    )
+    repo_info = setup_repo_and_packages(
+        repo_url=repo_url,
+        repo_dir=data_info["paths"]["repo_dir"],
+        target_commit=target_commit,
+        install_deps=install_deps,
         verbose=verbose,
     )
     seed_everything(seed)
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    device: Any = "cpu"
+    try:
+        import torch
+
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    except ImportError:
+        pass
+
     env_info, log_path = save_environment_provenance(
         paths=data_info["paths"],
         hw_info=hw_info,
@@ -493,6 +642,7 @@ def setup_environment(
         model_name=model_name,
         etl7_gdrive_id=etl7_gdrive_id,
         using_team_drive=data_info["using_team_drive"],
+        persist_to_drive=persist_to_drive,
         verbose=verbose,
     )
 
@@ -503,6 +653,7 @@ def setup_environment(
         "paths": data_info["paths"],
         "using_team_drive": data_info["using_team_drive"],
         "team_folder_path": data_info["team_folder_path"],
+        "persist_to_drive": persist_to_drive,
         "env_info": env_info,
         "env_log_path": log_path,
         "commit_sha": repo_info["commit_sha"],
