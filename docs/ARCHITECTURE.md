@@ -15,9 +15,9 @@ Modular Architecture và Separation of Concerns, đủ đơn giản cho nhóm b�
 | `src/data/eda.py` | `clean_manifest.csv`, `label_mapping.json`, seed | Thống kê phân bố 46 lớp, polarity/nét/trọng tâm, cặp dễ nhầm và vẽ biểu đồ EDA tái lập |
 | `src/data/preprocessing.py` | Ảnh `L`/`RGB`/`RGBA` và `PreprocessingConfig` | Chuẩn hóa polarity, bbox crop có margin giữ tỷ lệ, resize 64×64 RGB và chuẩn hóa CHW dùng chung cho dataset/inference |
 | `src/data/split.py` | `clean_manifest.csv`, `label_mapping.json`, `SplitConfig` | Chia `train/validation/test` (`stratified` 70/15/15, `seed=42`), kiểm tra chống leakage và xuất `split_report.json` |
+| `src/data/augmentation.py` | Ảnh `L`/`RGB`, `AugmentationConfig`, `split` | Biến đổi nhẹ (xoay/dịch/zoom) chỉ cho `train` khi bật; cấm flip; deterministic cho `val`/`test`/`inference` |
 | `src/data/dataset.py` | Split manifests, `data_root`, `label_mapping`, preprocessing/transform | Dataset theo contract `(3, 64, 64)`, nhãn `0–45`, kiểm tra path/ảnh lỗi; tương thích PyTorch khi cài `torch` |
 | `src/data/dataloader.py` | `HiraganaManifestDataset`, `configs/{base,dataset}.yaml`, `DataLoaderConfig` | DataLoader `train` shuffle theo seed; `validation`/`test` không shuffle và không `drop_last` |
-| `src/data/augmentation.py` | Ảnh RGB, `AugmentationConfig`, `seed` | Train-only label-preserving augmentation (PR #73 chờ review vào `develop`) |
 | `src/models/registry.py` | Tên model, số lớp | Chọn builder, không điều khiển training |
 | Các `models/*/model.py` | `num_classes` và ảnh BCHW | Module xuất logits; hiện builder báo chưa triển khai |
 | `src/training` | Model, loader, resolved config | Training history, checkpoint best/last, early stopping |
