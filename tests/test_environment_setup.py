@@ -1,0 +1,118 @@
+"""Unit tests for Drive-persisted Colab setup in notebooks/environment_setup.py."""
+
+from __future__ import annotations
+
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from notebooks.environment_setup import (
+    _safe_extract_zip,
+    mount_drive_and_prepare_data,
+    resolve_drive_paths,
+)
+
+
+def test_resolve_drive_paths_persists_repo_and_dataset_inside_drive(tmp_path: Path) -> None:
+    drive_root = tmp_path / "team_drive_project"
+    paths = resolve_drive_paths(
+        drive_root=drive_root, model_name="MobileNetV3", persist_to_drive=True
+    )
+
+    assert paths["drive_root"] == drive_root
+    assert paths["repo_dir"] == drive_root / "repo"
+    assert paths["local_etl7_dir"] == drive_root / "data/raw"
+    assert paths["drive_raw"] == drive_root / "data/raw"
+    assert paths["drive_processed"] == drive_root / "data/processed"
+    assert paths["drive_clean"] == drive_root / "data/processed/etl7_hiragana46_clean_v1"
+    assert paths["drive_manifests"] == drive_root / "data/manifests"
+    assert paths["local_etl7_zip"] == drive_root / "downloads/Archive.zip"
+    assert paths["model_artifacts"] == drive_root / "artifacts/mobilenetv3"
+    assert paths["model_checkpoints"] == drive_root / "artifacts/mobilenetv3/checkpoints_per_epoch"
+
+    for key, path in paths.items():
+        if not key.endswith("_zip"):
+            assert not str(path).startswith("/content")
+
+
+def test_mount_drive_and_prepare_data_extracts_from_team_archive_to_drive(tmp_path: Path) -> None:
+    team_folder = tmp_path / "Bai tap nhom"
+    team_folder.mkdir(parents=True)
+    archive_path = team_folder / "Archive.zip"
+    with zipfile.ZipFile(archive_path, "w") as zf:
+        zf.writestr("0xb1/000001.png", b"fake-png-bytes")
+        zf.writestr("0xb2/000002.png", b"fake-png-bytes-2")
+
+    drive_root = team_folder / "hiragana-handwriting-recognition"
+    info = mount_drive_and_prepare_data(
+        drive_root=drive_root,
+        team_folder_path=team_folder,
+        mount_drive=False,
+        download_dataset=True,
+        persist_to_drive=True,
+        verbose=False,
+    )
+
+    raw_dir = info["paths"]["local_etl7_dir"]
+    assert raw_dir == drive_root / "data/raw"
+    assert (raw_dir / "0xb1/000001.png").is_file()
+    assert (raw_dir / "0xb2/000002.png").is_file()
+    assert info["num_class_dirs"] == 2
+    assert info["total_images"] == 2
+
+
+def test_safe_extract_zip_rejects_path_traversal(tmp_path: Path) -> None:
+    bad_zip = tmp_path / "evil.zip"
+    with zipfile.ZipFile(bad_zip, "w") as zf:
+        zf.writestr("../escape.txt", b"bad")
+
+    with pytest.raises(ValueError, match="Unsafe"):
+        _safe_extract_zip(bad_zip, tmp_path / "out")
+
+
+def test_setup_environment_persists_provenance_to_drive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    import subprocess
+
+    from notebooks.environment_setup import setup_environment
+
+    drive_root = tmp_path / "drive_project"
+    repo_dir = drive_root / "repo"
+    repo_dir.mkdir(parents=True)
+    subprocess.run(["git", "-C", str(repo_dir), "init", "-q"], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo_dir), "config", "user.email", "ci@test.local"], check=True
+    )
+    subprocess.run(["git", "-C", str(repo_dir), "config", "user.name", "CI"], check=True)
+    (repo_dir / "README.md").write_text("# test\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo_dir), "add", "README.md"], check=True)
+    subprocess.run(["git", "-C", str(repo_dir), "commit", "-q", "-m", "init"], check=True)
+
+    original_cwd = Path.cwd()
+    monkeypatch.chdir(original_cwd)
+    try:
+        env = setup_environment(
+            model_name="DenseNet121",
+            drive_root=drive_root,
+            install_deps=False,
+            mount_drive=False,
+            download_dataset=False,
+            persist_to_drive=True,
+            verbose=False,
+        )
+    finally:
+        os_chdir_restore = original_cwd
+        import os
+
+        os.chdir(os_chdir_restore)
+
+    assert env["persist_to_drive"] is True
+    assert env["paths"]["repo_dir"] == repo_dir
+    assert env["env_log_path"] == drive_root / "artifacts/logs/environment_setup_densenet121.json"
+    saved = json.loads(env["env_log_path"].read_text(encoding="utf-8"))
+    assert saved["persist_to_drive"] is True
+    assert saved["paths"]["repo_dir"] == str(repo_dir)
+    assert saved["paths"]["local_etl7_dir"] == str(drive_root / "data/raw")
