@@ -675,6 +675,31 @@ def test_build_dataloader_guards_invalid_split_and_config(tmp_path: Path) -> Non
     assert dataloader_cli_main(["--base-config", str(tmp_path / "nope.yaml")]) == 2
 
 
+def test_dataset_cache_preprocessed_returns_identical_items(tmp_path: Path) -> None:
+    """cache_preprocessed=True caches deterministic RGB preprocessing across repeated reads."""
+    data_root, manifests, mapping_path = _create_synthetic_splits(tmp_path)
+    ds_uncached = HiraganaManifestDataset(
+        manifests["train"],
+        data_root,
+        split="train",
+        config=DatasetConfig(split="train", as_torch=False, cache_preprocessed=False),
+        label_mapping=mapping_path,
+    )
+    ds_cached = HiraganaManifestDataset(
+        manifests["train"],
+        data_root,
+        split="train",
+        config=DatasetConfig(split="train", as_torch=False, cache_preprocessed=True),
+        label_mapping=mapping_path,
+    )
+    first_img, first_label = ds_cached[0]
+    second_img, second_label = ds_cached[0]
+    ref_img, ref_label = ds_uncached[0]
+    assert first_label == second_label == ref_label
+    assert first_img == second_img == ref_img
+    assert 0 in ds_cached._rgb_cache
+
+
 @pytest.mark.skipif(not HAS_TORCH, reason="PyTorch is not installed in this environment")
 def test_torch_dataset_and_dataloader_contract(tmp_path: Path) -> None:
     import torch
