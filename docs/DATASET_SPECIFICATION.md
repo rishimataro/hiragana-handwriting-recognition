@@ -2,7 +2,9 @@
 
 ## Nguồn và trạng thái
 
-Nguồn dự kiến: [ETL Character Database — AIST](https://etlcdb.db.aist.go.jp/the-etl-character-database/). Chưa chọn subset, chưa xác nhận format/điều kiện sử dụng, chưa tải hoặc parse dữ liệu. Danh mục nguồn mô tả ETL7 gồm 46 Hiragana cùng các dấu, còn ETL8 có 75 Hiragana; vẫn cần xác minh danh sách ký tự, bản ghi và writer IDs trước khi chọn. Không mặc định toàn bộ một subset tương ứng đúng 46 lớp mục tiêu. `pending-etl-subset` trong config chỉ là nhãn chờ xác nhận.
+Nguồn tham chiếu: [ETL Character Database — AIST](https://etlcdb.db.aist.go.jp/the-etl-character-database/). Người dùng đã cung cấp bộ PNG ETL7 trong `data/raw/` và Google Drive: 16.800 ảnh, 48 mã thư mục, 350 ảnh/mã, 64×63 grayscale. Tên thư mục là mã nhãn nguồn theo xác nhận người dùng. Converter, binary ETL gốc, writer metadata và tài liệu điều kiện sử dụng của bản nguồn chưa được cung cấp. Không mặc định 48 mã nguồn tương ứng 48 Hiragana cơ bản hoặc tự đổi contract model 46 lớp. `pending-etl-subset` trong config vẫn chỉ nhãn chờ dataset train được xác minh và đóng băng.
+
+DATA-01 hiện hỗ trợ nhập và verify **nguồn đã decode thành PNG** qua `src/data/etl_parser.py`, không tự tải hoặc giải mã binary M-type. Xem [DATA_ACQUISITION.md](DATA_ACQUISITION.md) cho CLI, acquisition manifest, checksum và provenance. Toàn bộ nguồn được giữ nguyên; mapping/chọn lớp thuộc DATA-02.
 
 Trước khi thu thập: ghi nguồn, thời điểm truy cập, điều kiện sử dụng, subset/revision, checksum file, record layout/encoding và cách ánh xạ mã ký tự. Không phân phối raw/processed hoặc ảnh minh họa nếu chưa được phép.
 
@@ -22,7 +24,9 @@ Thứ tự 46 lớp phải được nhóm xác nhận từ dữ liệu nguồn; 
 
 ## Tổ chức dữ liệu và manifest dự kiến
 
-`data/raw/`: file gốc bất biến. `data/processed/`: ảnh đã parse/làm sạch. `data/manifests/`: manifests và `label_mapping.json` sau khi được xác minh. Các path được cấu hình; không hard-code ổ đĩa Windows hay Drive vào module. Chưa có các file dữ liệu này trong scaffold.
+`data/raw/`: PNG nguồn do nhóm cung cấp, bất biến. `data/processed/`: acquisition snapshot giữ nguyên pixel rồi mới có các phiên bản làm sạch sau. `data/manifests/`: manifests và `label_mapping.json` cho training sau khi được xác minh; các file training này chưa có. Các path được cấu hình hoặc truyền CLI, không hard-code ổ đĩa Windows hay Drive vào module.
+
+Acquisition manifest tách riêng trong output DATA-01: `sample_id,image_path,source_label,source_record_id,writer_id,width,height,mode,sha256,source_sha256`. `writer_id` rỗng, `source_record_id` là relative PNG path; không diễn giải là binary offset. Nó chưa có training `label` và không thay thế schema dự kiến dưới đây.
 
 Đề xuất CSV mỗi split với `sample_id,image_path,label,writer_id,source_record_id`; đường dẫn tương đối tới processed root, không có `..` hoặc path thoát root. Mapping JSON cần `dataset_version` và danh sách có thứ tự `index,character,source_code`; xác nhận schema trước khi triển khai. Metadata version phải ghi hashes của mapping/manifests và quy tắc lọc. Không công bố writer identity hoặc metadata bị hạn chế phân phối; nếu nguồn không cho chia sẻ, lưu metadata ngoài Git.
 

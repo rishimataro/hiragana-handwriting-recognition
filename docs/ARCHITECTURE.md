@@ -8,7 +8,8 @@ Modular Architecture và Separation of Concerns, đủ đơn giản cho nhóm b�
 
 | Module | Input dự kiến | Output/trách nhiệm |
 |---|---|---|
-| `src/data/etl_parser.py` | File ETL và đặc tả subset đã xác minh | Records ảnh, mã nguồn, writer/provenance; chưa triển khai |
+| `src/data/etl_parser.py` | PNG local trong folder mã nguồn | Verify PNG và metadata bất biến, không suy đoán writer hoặc binary header |
+| `src/data/acquisition.py` | PNG source root và provenance được truyền vào | Xuất snapshot, manifest mã nguồn, checksum, preview và error accounting; chưa mapping/split |
 | `dataset`, `preprocessing`, `augmentation` | Manifest, mapping, ảnh, config | Tensor/label theo contract; train-only augmentation |
 | `split`, `dataloader` | Records/group writer, seed, config | Split manifests cố định và DataLoader |
 | `src/models/registry.py` | Tên model, số lớp | Chọn builder, không điều khiển training |

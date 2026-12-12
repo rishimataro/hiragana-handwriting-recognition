@@ -10,9 +10,13 @@ Huấn luyện tối thiểu hai mô hình để so sánh; kế hoạch nhóm l�
 
 Deliverable cuối gồm dữ liệu đã kiểm chứng và EDA, preprocessing/split chung, thực nghiệm epoch/learning rate/augmentation, checkpoint trong quá trình train, đánh giá và so sánh, save/load/inference ảnh mới, notebook Colab và báo cáo phân công rõ.
 
-## Phạm vi hiện tại
+## Phạm vi khởi tạo ban đầu
 
 Khởi tạo thư mục, cấu hình, placeholder Python, notebook hợp lệ, workflow nhóm, backlog và tài liệu bàn giao. Chưa triển khai parser, kiến trúc, training/evaluation/inference; không huấn luyện, tải toàn bộ dataset, phát triển web/backend, cài package toàn cục hoặc tự commit/push. Placeholder không được xem là tính năng hoàn thành.
+
+### Cập nhật DATA-01
+
+Người dùng đã cung cấp nguồn PNG ETL7 local/Drive. Đã triển khai reader và CLI acquisition giữ nguyên mã thư mục/pixels, checksum/provenance, manifest nguồn và error accounting. Nguồn PNG có 48 mã; contract model 46 lớp không tự thay đổi. Chưa mapping/split hoặc huấn luyện; xem [báo cáo DATA-01](DATA01_IMPLEMENTATION_REPORT.md) và [hướng dẫn acquisition](DATA_ACQUISITION.md).
 
 ## Contract và tiêu chí nghiệm thu
 

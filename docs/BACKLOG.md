@@ -2,6 +2,8 @@
 
 Trạng thái ban đầu ngày 2026-12-12: chỉ khởi tạo repository. `Review` nghĩa là có deliverable chờ kiểm tra/bàn giao; `Todo` nghĩa là chưa triển khai. Placeholder không được tính Done. Owner shared module là vai trò chờ nhóm gán người; TV01–TV04 là phân công model đã xác định. P0: chặn giai đoạn sau, P1: cần cho yêu cầu học phần, P2: mở rộng sau nền tảng.
 
+Cập nhật sau khởi tạo: phân công thực thi theo bộ 62 GitHub issue và ENV addendum đã được người dùng duyệt. DATA-01 (#1), owner rishimataro, đã có reader/acquisition PNG và kiểm chứng 16.800 ảnh; chờ review/provenance, chưa tự đánh dấu Done. Bảng Epic dưới là backlog khởi tạo lịch sử, không thay thế issue pack. Xem [báo cáo DATA-01](DATA01_IMPLEMENTATION_REPORT.md); task kế tiếp của owner là DATA-02 (#2), mapping/làm sạch.
+
 ## EP01 — Project Initialization
 
 | Task ID | Tên nhiệm vụ | Phụ trách | Mô tả | Dependency | Deliverable | Acceptance Criteria | Priority | Status |
