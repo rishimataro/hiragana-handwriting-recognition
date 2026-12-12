@@ -19,7 +19,7 @@ Phiên khởi tạo chỉ tổ chức repository và tài liệu; không triển
 | Thành viên | Mô hình sở hữu | Trách nhiệm |
 |---|---|---|
 | TV01 | ResNet-18 | Nghiên cứu, kiến trúc, notebook, thực nghiệm, đánh giá và báo cáo ResNet-18 |
-| TV02 | VGG-16 | Nghiên cứu, kiến trúc, notebook, thực nghiệm, đánh giá và báo cáo VGG-16 |
+| TV02 - Linh (@Thuylinh0307)      | VGG-16 | Nghiên cứu, kiến trúc, notebook, thực nghiệm, đánh giá và báo cáo VGG-16 |
 | TV03 - Truyền ([@TruyenThanhhhh](https://github.com/TruyenThanhhhh)) | DenseNet-121 | Nghiên cứu, kiến trúc, notebook, thực nghiệm, đánh giá và báo cáo DenseNet-121 |
 | TV04 | MobileNetV3-Small | Nghiên cứu, kiến trúc, notebook, thực nghiệm, đánh giá và báo cáo MobileNetV3-Small |
 
