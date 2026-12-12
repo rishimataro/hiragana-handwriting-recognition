@@ -1,0 +1,24 @@
+experiment:
+  name: exp05_aug_tuned
+  variant: adamw-cosine-aug8
+  description: "MNV-05 stronger label-preserving train-only affine augmentation on top of AdamW + CosineAnnealingLR."
+training:
+  epochs: 30
+  learning_rate: 0.001
+  optimizer:
+    name: adamw
+    weight_decay: 0.0005
+  scheduler:
+    name: cosine
+    t_max: 30
+    eta_min: 0.00001
+  early_stopping:
+    patience: 8
+dataset:
+  augmentation:
+    enabled: true
+    rotation_degrees: 8
+    translate_fraction: [0.08, 0.08]
+    scale_range: [0.92, 1.08]
+    horizontal_flip: false
+    vertical_flip: false

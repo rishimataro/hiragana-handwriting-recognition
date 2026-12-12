@@ -45,6 +45,7 @@ _NESTED_ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "learning_rate",
             "optimizer",
             "loss",
+            "label_smoothing",
             "scheduler",
             "early_stopping",
         }
@@ -262,6 +263,11 @@ def _validate_training_section(training: Mapping[str, Any]) -> None:
     if loss_name not in SUPPORTED_LOSSES:
         raise ValueError(
             f"training.loss must be one of {sorted(SUPPORTED_LOSSES)}, got {training.get('loss')!r}"
+        )
+    label_smoothing = training.get("label_smoothing", 0.0)
+    if not _is_finite_number(label_smoothing) or not (0.0 <= float(label_smoothing) < 1.0):
+        raise ValueError(
+            f"training.label_smoothing must be finite and in [0.0, 1.0), got {label_smoothing!r}"
         )
 
     scheduler = training.get("scheduler", {"name": "none"})
