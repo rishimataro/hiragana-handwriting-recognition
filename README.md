@@ -1,6 +1,6 @@
 # Hiragana Handwriting Recognition
 
-Dự án Học máy của nhóm bốn thành viên: nghiên cứu, xây dựng và so sánh các mô hình học sâu nhận diện **46 ký tự Hiragana cơ bản** từ ảnh chữ viết tay. Bài toán là supervised learning, multiclass image classification; nguồn dữ liệu dự kiến là ETL Character Database.
+Dự án Học máy của nhóm bốn thành viên: nghiên cứu, xây dựng và so sánh các mô hình học sâu nhận diện **48 ký tự Hiragana cơ bản** từ ảnh chữ viết tay. Bài toán là supervised learning, multiclass image classification; nguồn dữ liệu dự kiến là ETL Character Database.
 
 **Trạng thái:** repository scaffold. Data Pipeline, bốn kiến trúc, training, evaluation và inference chưa được triển khai. Chưa tải dataset, chưa huấn luyện và chưa có kết quả thực nghiệm. Cấu hình mặc định là đề xuất khởi đầu, không phải hyperparameter tối ưu.
 
