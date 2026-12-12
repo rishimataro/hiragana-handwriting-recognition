@@ -94,7 +94,7 @@ Các liên kết dưới trỏ tới `main`; chỉ sử dụng được sau khi 
 
 | Notebook | Mở trên Colab |
 |---|---|
-| Thiết lập môi trường | [Open in Colab](https://colab.research.google.com/github/rishimataro/hiragana-handwriting-recognition/blob/main/notebooks/00_environment_setup.ipynb) |
+| Thiết lập môi trường (module Python import chung) | [`notebooks/environment_setup.py`](notebooks/environment_setup.py) |
 | EDA | [Open in Colab](https://colab.research.google.com/github/rishimataro/hiragana-handwriting-recognition/blob/main/notebooks/01_dataset_eda.ipynb) |
 | Preprocessing | [Open in Colab](https://colab.research.google.com/github/rishimataro/hiragana-handwriting-recognition/blob/main/notebooks/02_preprocessing.ipynb) |
 | ResNet-18 | [Open in Colab](https://colab.research.google.com/github/rishimataro/hiragana-handwriting-recognition/blob/main/notebooks/models/03_resnet18.ipynb) |
