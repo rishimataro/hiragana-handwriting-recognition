@@ -10,8 +10,11 @@
 /scripts/prepare_dataset.py @rishimataro
 /configs/dataset.yaml @rishimataro
 /data/README.md @rishimataro
+/data/manifests/ @rishimataro
+/tests/test_cleaning.py @rishimataro
 /tests/test_dataset.py @rishimataro
 /tests/test_etl_parser.py @rishimataro
+/tests/test_label_mapping.py @rishimataro
 /tests/test_prepare_dataset.py @rishimataro
 /tests/test_preprocessing.py @rishimataro
 /notebooks/01_dataset_eda.ipynb @rishimataro

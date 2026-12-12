@@ -74,4 +74,10 @@ python -m ruff format --check src/data/etl_parser.py src/data/acquisition.py scr
 
 Unit/integration/E2E sử dụng ảnh tự sinh nhỏ, không phụ thuộc dataset hoặc network. Coverage nêu trên chỉ áp dụng logic data đã triển khai; các module data khác chỉ có docstring, không phải tính năng đã kiểm thử. Sáu suite model/training/inference chưa triển khai vẫn skip rõ ràng.
 
-Tiếp theo: bổ sung provenance/chuyển đổi/điều kiện sử dụng, xác nhận mapping 48 mã nguồn và tập 46 lớp mục tiêu, kiểm tra chất lượng/trùng ảnh trong DATA-02. Nếu không có writer metadata, cần nhóm quyết định cách split và ghi giới hạn trước DATA-05; không mặc định số thứ tự file là writer ID. Không đóng DATA-01 với tuyên bố đã kiểm chứng nguồn binary/nhãn Unicode khi chưa có bằng chứng.
+Tiếp theo (đã triển khai ở DATA-02): `--mode clean` trong `scripts/prepare_dataset` dùng bảng mã `JIS X 0201` đã xác minh để lọc 46 Hiragana cơ bản (`16.800 → 16.100`, loại `0xde` và `0xdf`), kiểm tra trùng theo decoded pixels, cách ly xung đột nhãn và xuất `data/manifests/label_mapping.json`:
+
+```powershell
+python -m scripts.prepare_dataset --mode clean --source data/raw --output data/processed/etl7_hiragana46_clean_v1 --mapping-output data/manifests/label_mapping.json --dataset-version etl7-hiragana46-clean-v1 --source-version team-etl7-png-20261212
+```
+
+Xem chi tiết tại [báo cáo DATA-02](DATA02_IMPLEMENTATION_REPORT.md). Trước DATA-05, vẫn cần writer metadata đáng tin cậy hoặc quyết định nhóm về phương pháp split thay thế và ghi giới hạn; không mặc định số thứ tự file là writer ID. Không đóng DATA-01 với tuyên bố đã kiểm chứng nguồn binary khi chưa có bằng chứng gốc.

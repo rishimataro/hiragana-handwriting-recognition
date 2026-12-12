@@ -1,0 +1,394 @@
+{
+  "schema_version": 1,
+  "dataset_version": "etl7-hiragana46-clean-v1",
+  "source_version": "team-etl7-png-20261212",
+  "encoding_standard": "JIS_X_0201_8BIT_KANA",
+  "class_order": "gojuon",
+  "num_classes": 46,
+  "classes": [
+    {
+      "index": 0,
+      "character": "あ",
+      "unicode": "U+3042",
+      "romaji": "a",
+      "source_code": "0xb1",
+      "jis_x0201_hex": "0xB1"
+    },
+    {
+      "index": 1,
+      "character": "い",
+      "unicode": "U+3044",
+      "romaji": "i",
+      "source_code": "0xb2",
+      "jis_x0201_hex": "0xB2"
+    },
+    {
+      "index": 2,
+      "character": "う",
+      "unicode": "U+3046",
+      "romaji": "u",
+      "source_code": "0xb3",
+      "jis_x0201_hex": "0xB3"
+    },
+    {
+      "index": 3,
+      "character": "え",
+      "unicode": "U+3048",
+      "romaji": "e",
+      "source_code": "0xb4",
+      "jis_x0201_hex": "0xB4"
+    },
+    {
+      "index": 4,
+      "character": "お",
+      "unicode": "U+304A",
+      "romaji": "o",
+      "source_code": "0xb5",
+      "jis_x0201_hex": "0xB5"
+    },
+    {
+      "index": 5,
+      "character": "か",
+      "unicode": "U+304B",
+      "romaji": "ka",
+      "source_code": "0xb6",
+      "jis_x0201_hex": "0xB6"
+    },
+    {
+      "index": 6,
+      "character": "き",
+      "unicode": "U+304D",
+      "romaji": "ki",
+      "source_code": "0xb7",
+      "jis_x0201_hex": "0xB7"
+    },
+    {
+      "index": 7,
+      "character": "く",
+      "unicode": "U+304F",
+      "romaji": "ku",
+      "source_code": "0xb8",
+      "jis_x0201_hex": "0xB8"
+    },
+    {
+      "index": 8,
+      "character": "け",
+      "unicode": "U+3051",
+      "romaji": "ke",
+      "source_code": "0xb9",
+      "jis_x0201_hex": "0xB9"
+    },
+    {
+      "index": 9,
+      "character": "こ",
+      "unicode": "U+3053",
+      "romaji": "ko",
+      "source_code": "0xba",
+      "jis_x0201_hex": "0xBA"
+    },
+    {
+      "index": 10,
+      "character": "さ",
+      "unicode": "U+3055",
+      "romaji": "sa",
+      "source_code": "0xbb",
+      "jis_x0201_hex": "0xBB"
+    },
+    {
+      "index": 11,
+      "character": "し",
+      "unicode": "U+3057",
+      "romaji": "shi",
+      "source_code": "0xbc",
+      "jis_x0201_hex": "0xBC"
+    },
+    {
+      "index": 12,
+      "character": "す",
+      "unicode": "U+3059",
+      "romaji": "su",
+      "source_code": "0xbd",
+      "jis_x0201_hex": "0xBD"
+    },
+    {
+      "index": 13,
+      "character": "せ",
+      "unicode": "U+305B",
+      "romaji": "se",
+      "source_code": "0xbe",
+      "jis_x0201_hex": "0xBE"
+    },
+    {
+      "index": 14,
+      "character": "そ",
+      "unicode": "U+305D",
+      "romaji": "so",
+      "source_code": "0xbf",
+      "jis_x0201_hex": "0xBF"
+    },
+    {
+      "index": 15,
+      "character": "た",
+      "unicode": "U+305F",
+      "romaji": "ta",
+      "source_code": "0xc0",
+      "jis_x0201_hex": "0xC0"
+    },
+    {
+      "index": 16,
+      "character": "ち",
+      "unicode": "U+3061",
+      "romaji": "chi",
+      "source_code": "0xc1",
+      "jis_x0201_hex": "0xC1"
+    },
+    {
+      "index": 17,
+      "character": "つ",
+      "unicode": "U+3064",
+      "romaji": "tsu",
+      "source_code": "0xc2",
+      "jis_x0201_hex": "0xC2"
+    },
+    {
+      "index": 18,
+      "character": "て",
+      "unicode": "U+3066",
+      "romaji": "te",
+      "source_code": "0xc3",
+      "jis_x0201_hex": "0xC3"
+    },
+    {
+      "index": 19,
+      "character": "と",
+      "unicode": "U+3068",
+      "romaji": "to",
+      "source_code": "0xc4",
+      "jis_x0201_hex": "0xC4"
+    },
+    {
+      "index": 20,
+      "character": "な",
+      "unicode": "U+306A",
+      "romaji": "na",
+      "source_code": "0xc5",
+      "jis_x0201_hex": "0xC5"
+    },
+    {
+      "index": 21,
+      "character": "に",
+      "unicode": "U+306B",
+      "romaji": "ni",
+      "source_code": "0xc6",
+      "jis_x0201_hex": "0xC6"
+    },
+    {
+      "index": 22,
+      "character": "ぬ",
+      "unicode": "U+306C",
+      "romaji": "nu",
+      "source_code": "0xc7",
+      "jis_x0201_hex": "0xC7"
+    },
+    {
+      "index": 23,
+      "character": "ね",
+      "unicode": "U+306D",
+      "romaji": "ne",
+      "source_code": "0xc8",
+      "jis_x0201_hex": "0xC8"
+    },
+    {
+      "index": 24,
+      "character": "の",
+      "unicode": "U+306E",
+      "romaji": "no",
+      "source_code": "0xc9",
+      "jis_x0201_hex": "0xC9"
+    },
+    {
+      "index": 25,
+      "character": "は",
+      "unicode": "U+306F",
+      "romaji": "ha",
+      "source_code": "0xca",
+      "jis_x0201_hex": "0xCA"
+    },
+    {
+      "index": 26,
+      "character": "ひ",
+      "unicode": "U+3072",
+      "romaji": "hi",
+      "source_code": "0xcb",
+      "jis_x0201_hex": "0xCB"
+    },
+    {
+      "index": 27,
+      "character": "ふ",
+      "unicode": "U+3075",
+      "romaji": "fu",
+      "source_code": "0xcc",
+      "jis_x0201_hex": "0xCC"
+    },
+    {
+      "index": 28,
+      "character": "へ",
+      "unicode": "U+3078",
+      "romaji": "he",
+      "source_code": "0xcd",
+      "jis_x0201_hex": "0xCD"
+    },
+    {
+      "index": 29,
+      "character": "ほ",
+      "unicode": "U+307B",
+      "romaji": "ho",
+      "source_code": "0xce",
+      "jis_x0201_hex": "0xCE"
+    },
+    {
+      "index": 30,
+      "character": "ま",
+      "unicode": "U+307E",
+      "romaji": "ma",
+      "source_code": "0xcf",
+      "jis_x0201_hex": "0xCF"
+    },
+    {
+      "index": 31,
+      "character": "み",
+      "unicode": "U+307F",
+      "romaji": "mi",
+      "source_code": "0xd0",
+      "jis_x0201_hex": "0xD0"
+    },
+    {
+      "index": 32,
+      "character": "む",
+      "unicode": "U+3080",
+      "romaji": "mu",
+      "source_code": "0xd1",
+      "jis_x0201_hex": "0xD1"
+    },
+    {
+      "index": 33,
+      "character": "め",
+      "unicode": "U+3081",
+      "romaji": "me",
+      "source_code": "0xd2",
+      "jis_x0201_hex": "0xD2"
+    },
+    {
+      "index": 34,
+      "character": "も",
+      "unicode": "U+3082",
+      "romaji": "mo",
+      "source_code": "0xd3",
+      "jis_x0201_hex": "0xD3"
+    },
+    {
+      "index": 35,
+      "character": "や",
+      "unicode": "U+3084",
+      "romaji": "ya",
+      "source_code": "0xd4",
+      "jis_x0201_hex": "0xD4"
+    },
+    {
+      "index": 36,
+      "character": "ゆ",
+      "unicode": "U+3086",
+      "romaji": "yu",
+      "source_code": "0xd5",
+      "jis_x0201_hex": "0xD5"
+    },
+    {
+      "index": 37,
+      "character": "よ",
+      "unicode": "U+3088",
+      "romaji": "yo",
+      "source_code": "0xd6",
+      "jis_x0201_hex": "0xD6"
+    },
+    {
+      "index": 38,
+      "character": "ら",
+      "unicode": "U+3089",
+      "romaji": "ra",
+      "source_code": "0xd7",
+      "jis_x0201_hex": "0xD7"
+    },
+    {
+      "index": 39,
+      "character": "り",
+      "unicode": "U+308A",
+      "romaji": "ri",
+      "source_code": "0xd8",
+      "jis_x0201_hex": "0xD8"
+    },
+    {
+      "index": 40,
+      "character": "る",
+      "unicode": "U+308B",
+      "romaji": "ru",
+      "source_code": "0xd9",
+      "jis_x0201_hex": "0xD9"
+    },
+    {
+      "index": 41,
+      "character": "れ",
+      "unicode": "U+308C",
+      "romaji": "re",
+      "source_code": "0xda",
+      "jis_x0201_hex": "0xDA"
+    },
+    {
+      "index": 42,
+      "character": "ろ",
+      "unicode": "U+308D",
+      "romaji": "ro",
+      "source_code": "0xdb",
+      "jis_x0201_hex": "0xDB"
+    },
+    {
+      "index": 43,
+      "character": "わ",
+      "unicode": "U+308F",
+      "romaji": "wa",
+      "source_code": "0xdc",
+      "jis_x0201_hex": "0xDC"
+    },
+    {
+      "index": 44,
+      "character": "を",
+      "unicode": "U+3092",
+      "romaji": "wo",
+      "source_code": "0xa6",
+      "jis_x0201_hex": "0xA6"
+    },
+    {
+      "index": 45,
+      "character": "ん",
+      "unicode": "U+3093",
+      "romaji": "n",
+      "source_code": "0xdd",
+      "jis_x0201_hex": "0xDD"
+    }
+  ],
+  "excluded_source_codes": [
+    {
+      "source_code": "0xde",
+      "jis_x0201_hex": "0xDE",
+      "character": "゛",
+      "unicode": "U+309B",
+      "reason": "out_of_scope_diacritic_dakuten"
+    },
+    {
+      "source_code": "0xdf",
+      "jis_x0201_hex": "0xDF",
+      "character": "゜",
+      "unicode": "U+309C",
+      "reason": "out_of_scope_diacritic_handakuten"
+    }
+  ]
+}

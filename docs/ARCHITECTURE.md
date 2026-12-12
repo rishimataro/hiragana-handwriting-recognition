@@ -10,6 +10,8 @@ Modular Architecture và Separation of Concerns, đủ đơn giản cho nhóm b�
 |---|---|---|
 | `src/data/etl_parser.py` | PNG local trong folder mã nguồn | Verify PNG và metadata bất biến, không suy đoán writer hoặc binary header |
 | `src/data/acquisition.py` | PNG source root và provenance được truyền vào | Xuất snapshot, manifest mã nguồn, checksum, preview và error accounting; chưa mapping/split |
+| `src/data/label_mapping.py` | Codebook ETL7 `JIS X 0201` đã xác minh | Song ánh 46 Hiragana cơ bản ↔ nhãn `0–45` (`gojuon`), loại `0xde`/`0xdf`, đọc/ghi/validate `label_mapping.json` |
+| `src/data/cleaning.py` | PNG source root và `LabelMapping` | Lọc 46 lớp, dedup theo decoded pixels, cách ly xung đột nhãn xuyên lớp, xuất clean manifest/report/spot-check |
 | `dataset`, `preprocessing`, `augmentation` | Manifest, mapping, ảnh, config | Tensor/label theo contract; train-only augmentation |
 | `split`, `dataloader` | Records/group writer, seed, config | Split manifests cố định và DataLoader |
 | `src/models/registry.py` | Tên model, số lớp | Chọn builder, không điều khiển training |
@@ -27,7 +29,7 @@ Luồng phụ thuộc: scripts/notebooks → shared engines/data/model registry 
 
 `num_classes=46`, image size `[64,64]`, input channels `3`, tensor `(B,C,H,W)`, labels `torch.long` trong `0–45`, seed `42`. Grayscale được nhân thành ba kênh để giữ input chung cho bốn kiến trúc. Kích thước có thể thay đổi qua base config; kiến trúc và so sánh phải được kiểm tra lại khi đổi.
 
-Một dataset version, label mapping, train/validation/test manifests dùng chung. `pending-etl-subset` không phải release; mapping và manifests chưa có. Đề xuất split writer-level 70/15/15 và mean/std `[0.5,0.5,0.5]` chưa đóng băng. Xem [đặc tả dataset](DATASET_SPECIFICATION.md).
+Một dataset version, label mapping, train/validation/test manifests dùng chung. `data/manifests/label_mapping.json` đã được xác minh và sinh ở DATA-02 (46 Hiragana cơ bản theo thứ tự Gojūon `0–45`); `pending-etl-subset` vẫn giữ tới khi hoàn tất split manifests và đóng băng dataset train ở DATA-05/08. Đề xuất split writer-level 70/15/15 và mean/std `[0.5,0.5,0.5]` chưa đóng băng. Xem [đặc tả dataset](DATASET_SPECIFICATION.md).
 
 ## Model Contract
 
