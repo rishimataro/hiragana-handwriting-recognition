@@ -4,21 +4,17 @@ Allows all team members to download and import a single Python file in their mod
 notebooks (ResNet-18, VGG, DenseNet-121, MobileNetV3) to:
 1. Inspect Python, PyTorch, TorchVision, and CUDA/GPU availability.
 2. Clone or update the shared repository and install auxiliary dependencies.
-3. Mount Google Drive, locate the shared team folder ("Bài tập nhóm", handling both
-   NFC and NFD Vietnamese Unicode names), create standard artifact paths inside it,
-   and extract/download the ETL7 PNG dataset to local Colab SSD.
-4. Fix random seeds (default: 42) and save provenance metadata to the shared Drive.
+3. Mount Google Drive, automatically create a shortcut to the shared team folder
+   ("Bài tập nhóm") via Google Drive API v3 if missing (no manual Drive clicks!),
+   prepare isolated per-model artifact paths, and extract ETL7 PNGs to Colab SSD.
+4. Fix random seeds (default: 42) and save provenance metadata per model to Drive.
 
-One-time setup for each team member (before running on Colab):
-    Open https://drive.google.com/drive/folders/1ZBxG4LImxsg-wUIt6VsGNOjrUZbhJciG
-    -> Right-click folder "Bài tập nhóm" -> Organize -> Add shortcut to Drive (My Drive).
-
-Quick usage on Google Colab:
-    !wget -q -O environment_setup.py \\
+Quick usage on Google Colab (each member sets their own model_name):
+    !wget -q -O /content/environment_setup.py \\
       https://raw.githubusercontent.com/rishimataro/hiragana-handwriting-recognition/main/notebooks/environment_setup.py
     from environment_setup import setup_environment
 
-    env = setup_environment()
+    env = setup_environment(model_name="densenet121")
     SEED = env["seed"]
     DEVICE = env["device"]
     PATHS = env["paths"]
@@ -32,6 +28,7 @@ import platform
 import random
 import subprocess
 import sys
+import time
 import unicodedata
 import zipfile
 from datetime import datetime, timedelta, timezone
@@ -42,9 +39,7 @@ DEFAULT_REPO_URL = "https://github.com/rishimataro/hiragana-handwriting-recognit
 DEFAULT_REPO_DIR = Path("/content/hiragana-handwriting-recognition")
 DEFAULT_TEAM_FOLDER_NAME = "Bài tập nhóm"
 DEFAULT_TEAM_FOLDER_ID = "1ZBxG4LImxsg-wUIt6VsGNOjrUZbhJciG"
-DEFAULT_TEAM_FOLDER_URL = (
-    f"https://drive.google.com/drive/folders/{DEFAULT_TEAM_FOLDER_ID}"
-)
+DEFAULT_TEAM_FOLDER_URL = f"https://drive.google.com/drive/folders/{DEFAULT_TEAM_FOLDER_ID}"
 DEFAULT_PROJECT_SUBDIR = "hiragana-handwriting-recognition"
 DEFAULT_FALLBACK_DRIVE_ROOT = Path("/content/drive/MyDrive/hiragana-handwriting-recognition")
 DEFAULT_ARCHIVE_FILENAME = "Archive.zip"
@@ -83,7 +78,6 @@ def find_team_drive_folder(
     for root in search_roots:
         if not root.exists() or not root.is_dir():
             continue
-        # Check direct children (depth 1) first
         try:
             level1 = sorted(root.iterdir(), key=lambda p: p.name)
         except OSError:
@@ -91,7 +85,6 @@ def find_team_drive_folder(
         for entry in level1:
             if entry.is_dir() and _norm_name(entry.name) == target:
                 return entry
-        # Check one level deeper (depth 2) in case the shortcut was placed inside a folder
         for entry in level1:
             if not entry.is_dir():
                 continue
@@ -102,6 +95,72 @@ def find_team_drive_folder(
             except OSError:
                 continue
     return None
+
+
+def ensure_team_drive_shortcut_colab(
+    folder_id: str = DEFAULT_TEAM_FOLDER_ID,
+    folder_name: str = DEFAULT_TEAM_FOLDER_NAME,
+    verbose: bool = True,
+) -> bool:
+    """Automatically create a Drive shortcut in My Drive via Google Drive API v3 on Colab.
+
+    Returns True if the shortcut already existed or was created successfully, False otherwise.
+    """
+    if not is_colab():
+        return False
+
+    try:
+        from google.colab import auth
+        from googleapiclient.discovery import build
+
+        if verbose:
+            print(
+                f"Chưa thấy '{folder_name}' trong MyDrive -> "
+                "Đang tự động tạo lối tắt vào Drive của bạn bằng Google Drive API..."
+            )
+        auth.authenticate_user()
+        service = build("drive", "v3", cache_discovery=False)
+
+        # Avoid creating duplicate shortcuts in My Drive root
+        query = (
+            "mimeType = 'application/vnd.google-apps.shortcut' "
+            "and 'root' in parents and trashed = false"
+        )
+        resp = (
+            service.files()
+            .list(
+                q=query,
+                fields="files(id, name, shortcutDetails)",
+                includeItemsFromAllDrives=True,
+                supportsAllDrives=True,
+            )
+            .execute()
+        )
+        for item in resp.get("files", []):
+            details = item.get("shortcutDetails") or {}
+            if details.get("targetId") == folder_id:
+                if verbose:
+                    print(f"Đã có sẵn lối tắt '{item.get('name')}' trỏ tới Drive nhóm.")
+                return True
+
+        shortcut_body = {
+            "name": folder_name,
+            "mimeType": "application/vnd.google-apps.shortcut",
+            "shortcutDetails": {"targetId": folder_id},
+            "parents": ["root"],
+        }
+        created = (
+            service.files()
+            .create(body=shortcut_body, fields="id, name", supportsAllDrives=True)
+            .execute()
+        )
+        if verbose:
+            print(f"Đã tự động tạo lối tắt '{created.get('name')}' vào MyDrive thành công!")
+        return True
+    except Exception as exc:
+        if verbose:
+            print(f"Không thể tự động tạo lối tắt qua Drive API ({exc}).")
+        return False
 
 
 def check_hardware(verbose: bool = True) -> dict[str, Any]:
@@ -187,8 +246,11 @@ def setup_repo_and_packages(
 
 def mount_drive_and_prepare_data(
     drive_root: str | Path | None = None,
+    model_name: str | None = None,
     team_folder_name: str = DEFAULT_TEAM_FOLDER_NAME,
+    team_folder_id: str = DEFAULT_TEAM_FOLDER_ID,
     project_subdir: str = DEFAULT_PROJECT_SUBDIR,
+    auto_create_shortcut: bool = True,
     require_team_drive: bool = False,
     etl7_gdrive_id: str = DEFAULT_ETL7_GDRIVE_ID,
     local_etl7_zip: str | Path = DEFAULT_LOCAL_ETL7_ZIP,
@@ -197,7 +259,7 @@ def mount_drive_and_prepare_data(
     download_dataset: bool = True,
     verbose: bool = True,
 ) -> dict[str, Any]:
-    """Mount Drive, resolve shared team folder ('Bài tập nhóm'), and prepare ETL7 PNGs."""
+    """Mount Drive, auto-link shared team folder ('Bài tập nhóm'), and prepare ETL7 PNGs."""
     if mount_drive and is_colab():
         from google.colab import drive
 
@@ -210,6 +272,24 @@ def mount_drive_and_prepare_data(
         drive_root_path = Path(drive_root)
     else:
         team_folder_path = find_team_drive_folder(team_folder_name)
+
+        # If shortcut is missing on Colab, automatically create it via Drive API v3 and remount!
+        if team_folder_path is None and auto_create_shortcut and is_colab():
+            created = ensure_team_drive_shortcut_colab(
+                folder_id=team_folder_id,
+                folder_name=team_folder_name,
+                verbose=verbose,
+            )
+            if created:
+                from google.colab import drive
+
+                drive.mount("/content/drive", force_remount=True)
+                for _ in range(5):
+                    team_folder_path = find_team_drive_folder(team_folder_name)
+                    if team_folder_path is not None:
+                        break
+                    time.sleep(2.0)
+
         if team_folder_path is not None:
             using_team_drive = True
             drive_root_path = (
@@ -218,11 +298,8 @@ def mount_drive_and_prepare_data(
         else:
             shortcut_msg = (
                 f"Không tìm thấy thư mục nhóm '{team_folder_name}' trong Google Drive đã mount!\n"
-                f"Để lưu chung vào Drive nhóm ({DEFAULT_TEAM_FOLDER_URL}):\n"
-                f"  1) Mở link trên bằng tài khoản Google đang dùng trên Colab.\n"
-                f"  2) Bấm vào tên thư mục '{team_folder_name}' -> Sắp xếp (Organize) "
-                f"-> Thêm lối tắt vào Drive (Add shortcut to Drive) -> chọn 'Drive của tôi' (My Drive).\n"
-                f"  3) Chạy lại cell này."
+                f"Hãy kiểm tra Gmail đang chạy Colab đã được chia sẻ quyền Editor cho:\n"
+                f"  {DEFAULT_TEAM_FOLDER_URL}"
             )
             if require_team_drive:
                 raise FileNotFoundError(shortcut_msg)
@@ -243,6 +320,12 @@ def mount_drive_and_prepare_data(
         "local_etl7_zip": Path(local_etl7_zip),
         "local_etl7_dir": Path(local_etl7_dir),
     }
+
+    if model_name:
+        safe_model = model_name.strip().lower().replace(" ", "_")
+        model_dir = drive_root_path / "artifacts" / safe_model
+        paths["model_artifacts"] = model_dir
+        paths["model_checkpoints"] = model_dir / "checkpoints_per_epoch"
 
     for key, path in paths.items():
         if not key.endswith("_zip"):
@@ -276,6 +359,8 @@ def mount_drive_and_prepare_data(
         mode_str = "DRIVE NHÓM (Shared)" if using_team_drive else "Drive cá nhân / tùy chỉnh"
         print(f"Chế độ lưu   : {mode_str}")
         print(f"Drive root   : {drive_root_path}")
+        if "model_artifacts" in paths:
+            print(f"Model dir    : {paths['model_artifacts']}")
         print(f"ETL7 local   : {paths['local_etl7_dir']}")
         print(f"Số thư mục   : {len(class_dirs)} lớp | Tổng số ảnh PNG: {total_images:,}")
 
@@ -307,9 +392,10 @@ def save_environment_provenance(
     hw_info: dict[str, Any],
     repo_info: dict[str, Any],
     seed: int = 42,
+    model_name: str | None = None,
     etl7_gdrive_id: str = DEFAULT_ETL7_GDRIVE_ID,
     using_team_drive: bool = False,
-    filename: str = "environment_setup.json",
+    filename: str | None = None,
     verbose: bool = True,
 ) -> tuple[dict[str, Any], Path]:
     """Write environment and reproducibility metadata JSON to the shared logs folder."""
@@ -319,6 +405,7 @@ def save_environment_provenance(
     vn_tz = timezone(timedelta(hours=7))
     env_info: dict[str, Any] = {
         "timestamp_vn": datetime.now(vn_tz).isoformat(),
+        "model_name": model_name,
         "seed": seed,
         "deterministic": True,
         "device": str(device),
@@ -335,6 +422,10 @@ def save_environment_provenance(
         "paths": {k: str(v) for k, v in paths.items()},
     }
 
+    if filename is None:
+        safe_model = model_name.strip().lower().replace(" ", "_") if model_name else ""
+        filename = f"environment_setup_{safe_model}.json" if safe_model else "environment_setup.json"
+
     log_path = paths["logs"] / filename
     with open(log_path, "w", encoding="utf-8") as f:
         json.dump(env_info, f, indent=2, ensure_ascii=False)
@@ -348,12 +439,15 @@ def save_environment_provenance(
 
 def setup_environment(
     seed: int = 42,
+    model_name: str | None = None,
     repo_url: str = DEFAULT_REPO_URL,
     repo_dir: str | Path = DEFAULT_REPO_DIR,
     target_commit: str | None = None,
     drive_root: str | Path | None = None,
     team_folder_name: str = DEFAULT_TEAM_FOLDER_NAME,
+    team_folder_id: str = DEFAULT_TEAM_FOLDER_ID,
     project_subdir: str = DEFAULT_PROJECT_SUBDIR,
+    auto_create_shortcut: bool = True,
     require_team_drive: bool = False,
     etl7_gdrive_id: str = DEFAULT_ETL7_GDRIVE_ID,
     local_etl7_zip: str | Path = DEFAULT_LOCAL_ETL7_ZIP,
@@ -376,8 +470,11 @@ def setup_environment(
     )
     data_info = mount_drive_and_prepare_data(
         drive_root=drive_root,
+        model_name=model_name,
         team_folder_name=team_folder_name,
+        team_folder_id=team_folder_id,
         project_subdir=project_subdir,
+        auto_create_shortcut=auto_create_shortcut,
         require_team_drive=require_team_drive,
         etl7_gdrive_id=etl7_gdrive_id,
         local_etl7_zip=local_etl7_zip,
@@ -393,6 +490,7 @@ def setup_environment(
         hw_info=hw_info,
         repo_info=repo_info,
         seed=seed,
+        model_name=model_name,
         etl7_gdrive_id=etl7_gdrive_id,
         using_team_drive=data_info["using_team_drive"],
         verbose=verbose,
@@ -400,6 +498,7 @@ def setup_environment(
 
     return {
         "seed": seed,
+        "model_name": model_name,
         "device": device,
         "paths": data_info["paths"],
         "using_team_drive": data_info["using_team_drive"],
