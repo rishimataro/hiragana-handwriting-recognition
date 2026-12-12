@@ -8,7 +8,9 @@ from pathlib import Path
 import pytest
 
 from notebooks.environment_setup import (
+    _pack_directory_to_zip,
     _safe_extract_zip,
+    ensure_clean_dataset,
     mount_drive_and_prepare_data,
     resolve_drive_paths,
 )
@@ -22,10 +24,10 @@ def test_resolve_drive_paths_persists_repo_and_dataset_inside_drive(tmp_path: Pa
 
     assert paths["drive_root"] == drive_root
     assert paths["repo_dir"] == drive_root
-    assert paths["local_etl7_dir"] == drive_root / "data/raw"
-    assert paths["drive_raw"] == drive_root / "data/raw"
-    assert paths["drive_processed"] == drive_root / "data/processed"
-    assert paths["drive_clean"] == drive_root / "data/processed/etl7_hiragana46_clean_v1"
+    assert paths["local_etl7_dir"] == drive_root / ".etl7_cache/raw"
+    assert paths["clean_dir"] == drive_root / ".etl7_cache/etl7_hiragana46_clean_v1"
+    assert paths["drive_clean"] == paths["clean_dir"]
+    assert paths["drive_clean_zip"] == drive_root / "data/processed/etl7_hiragana46_clean_v1.zip"
     assert paths["drive_manifests"] == drive_root / "data/manifests"
     assert paths["local_etl7_zip"] == drive_root / "downloads/Archive.zip"
     assert paths["model_artifacts"] == drive_root / "artifacts/mobilenetv3"
@@ -36,7 +38,7 @@ def test_resolve_drive_paths_persists_repo_and_dataset_inside_drive(tmp_path: Pa
             assert not str(path).startswith("/content")
 
 
-def test_mount_drive_and_prepare_data_extracts_from_team_archive_to_drive(tmp_path: Path) -> None:
+def test_mount_drive_and_prepare_data_extracts_and_recovers_partial_cache(tmp_path: Path) -> None:
     team_folder = tmp_path / "Bai tap nhom"
     team_folder.mkdir(parents=True)
     archive_path = team_folder / "Archive.zip"
@@ -45,6 +47,10 @@ def test_mount_drive_and_prepare_data_extracts_from_team_archive_to_drive(tmp_pa
         zf.writestr("0xb2/000002.png", b"fake-png-bytes-2")
 
     drive_root = team_folder / "hiragana-handwriting-recognition"
+    partial_raw = drive_root / ".etl7_cache/raw/0xb1"
+    partial_raw.mkdir(parents=True)
+    (partial_raw / "000001.png").write_bytes(b"stale-partial")
+
     info = mount_drive_and_prepare_data(
         drive_root=drive_root,
         team_folder_path=team_folder,
@@ -55,12 +61,31 @@ def test_mount_drive_and_prepare_data_extracts_from_team_archive_to_drive(tmp_pa
     )
 
     raw_dir = info["paths"]["local_etl7_dir"]
-    assert raw_dir == drive_root / "data/raw"
-    assert not info["paths"]["drive_clean"].exists()
-    assert (raw_dir / "0xb1/000001.png").is_file()
+    assert raw_dir == drive_root / ".etl7_cache/raw"
+    assert not info["paths"]["clean_dir"].exists()
+    assert (raw_dir / "0xb1/000001.png").read_bytes() == b"fake-png-bytes"
     assert (raw_dir / "0xb2/000002.png").is_file()
     assert info["num_class_dirs"] == 2
     assert info["total_images"] == 2
+
+
+def test_ensure_clean_dataset_restores_from_drive_zip(tmp_path: Path) -> None:
+    drive_root = tmp_path / "drive_project"
+    paths = resolve_drive_paths(drive_root=drive_root, persist_to_drive=True)
+
+    # Create a source clean folder and pack it into drive_clean_zip atomically
+    src_clean = tmp_path / "clean_staging"
+    (src_clean / "images/0xb1").mkdir(parents=True)
+    (src_clean / "images/0xb1/sample1.png").write_bytes(b"clean-png")
+    (src_clean / "clean_manifest.csv").write_text("sample_id\nsample1\n", encoding="utf-8")
+
+    _pack_directory_to_zip(src_clean, paths["drive_clean_zip"])
+    assert paths["drive_clean_zip"].is_file()
+
+    restored_dir = ensure_clean_dataset(paths, expected_clean_images=1, verbose=False)
+    assert restored_dir == paths["clean_dir"]
+    assert (restored_dir / "clean_manifest.csv").is_file()
+    assert (restored_dir / "images/0xb1/sample1.png").read_bytes() == b"clean-png"
 
 
 def test_safe_extract_zip_rejects_path_traversal(tmp_path: Path) -> None:
@@ -114,7 +139,7 @@ def test_setup_environment_persists_provenance_to_drive(
     saved = json.loads(env["env_log_path"].read_text(encoding="utf-8"))
     assert saved["persist_to_drive"] is True
     assert saved["paths"]["repo_dir"] == str(drive_root)
-    assert saved["paths"]["local_etl7_dir"] == str(drive_root / "data/raw")
+    assert saved["paths"]["local_etl7_dir"] == str(drive_root / ".etl7_cache/raw")
 
 
 def test_setup_environment_clones_into_nonempty_drive_root_preserving_data(

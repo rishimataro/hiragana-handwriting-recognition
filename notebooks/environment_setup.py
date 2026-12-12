@@ -4,10 +4,11 @@ Allows all team members to import a single Python module in their model notebook
 (ResNet-18, VGG-16, DenseNet-121, MobileNetV3-Small) to:
 1. Mount Google Drive first and auto-create a shortcut to the shared team folder
    ("Bài tập nhóm") via Google Drive API v3 if missing.
-2. Persist the repository, downloaded/extracted ETL7 PNGs, processed clean
-   directory, per-model artifacts, checkpoints, and provenance logs all inside
-   one unified ``drive_root`` folder on Google Drive (never relying on ephemeral
-   Colab ``/content`` runtime storage).
+7. Persist the unified repository, compressed dataset archives
+   (``Archive.zip`` and ``etl7_hiragana46_clean_v1.zip``), manifests, per-model
+   artifacts, checkpoints, and provenance logs inside one ``drive_root`` folder
+   on Google Drive, while extracting loose PNGs to fast local SSD cache on Colab
+   to avoid Google Drive FUSE throttling and dropped files.
 3. Inspect Python, PyTorch, TorchVision, and CUDA/GPU availability and install
    auxiliary dependencies without overwriting Colab's CUDA PyTorch build.
 4. Fix random seeds (default: 42) and save provenance metadata per model to Drive.
@@ -31,6 +32,7 @@ import json
 import os
 import platform
 import random
+import shutil
 import subprocess
 import sys
 import time
@@ -50,6 +52,8 @@ DEFAULT_FALLBACK_DRIVE_ROOT = Path("/content/drive/MyDrive/hiragana-handwriting-
 DEFAULT_ARCHIVE_FILENAME = "Archive.zip"
 DEFAULT_LOCAL_ETL7_ZIP = Path("/content/etl7_dataset.zip")
 DEFAULT_LOCAL_ETL7_DIR = Path("/content/etl7_images")
+DEFAULT_RUNTIME_CACHE_DIR = Path("/content/.etl7_cache")
+DEFAULT_CLEAN_ARCHIVE_NAME = "etl7_hiragana46_clean_v1.zip"
 DEFAULT_ETL7_GDRIVE_ID = "1XZWR-a34y95PcSG2WWJFVEsh4uoUTKCx"
 DEFAULT_AUX_PACKAGES = (
     "gdown",
@@ -175,16 +179,22 @@ def resolve_drive_paths(
     repo_dir: str | Path | None = None,
     local_etl7_zip: str | Path | None = None,
     local_etl7_dir: str | Path | None = None,
+    runtime_cache_dir: str | Path | None = None,
     persist_to_drive: bool = True,
 ) -> dict[str, Path]:
-    """Compute canonical project directories, persisting inside Google Drive by default."""
+    """Compute unified Drive paths and fast local SSD PNG cache paths."""
     drive_root_path = Path(drive_root)
     team_path = Path(team_folder_path) if team_folder_path is not None else drive_root_path
+    cache_root = (
+        Path(runtime_cache_dir)
+        if runtime_cache_dir is not None
+        else (DEFAULT_RUNTIME_CACHE_DIR if is_colab() else (drive_root_path / ".etl7_cache"))
+    )
 
     if persist_to_drive:
         resolved_repo = Path(repo_dir) if repo_dir is not None else drive_root_path
         resolved_etl7_dir = (
-            Path(local_etl7_dir) if local_etl7_dir is not None else (drive_root_path / "data/raw")
+            Path(local_etl7_dir) if local_etl7_dir is not None else (cache_root / "raw")
         )
         resolved_etl7_zip = (
             Path(local_etl7_zip)
@@ -200,13 +210,16 @@ def resolve_drive_paths(
             Path(local_etl7_zip) if local_etl7_zip is not None else DEFAULT_LOCAL_ETL7_ZIP
         )
 
+    clean_cache_dir = cache_root / "etl7_hiragana46_clean_v1"
     paths: dict[str, Path] = {
         "team_folder": team_path,
         "drive_root": drive_root_path,
         "repo_dir": resolved_repo,
         "drive_raw": drive_root_path / "data/raw",
         "drive_processed": drive_root_path / "data/processed",
-        "drive_clean": drive_root_path / "data/processed/etl7_hiragana46_clean_v1",
+        "drive_clean": clean_cache_dir,
+        "clean_dir": clean_cache_dir,
+        "drive_clean_zip": drive_root_path / "data/processed" / DEFAULT_CLEAN_ARCHIVE_NAME,
         "drive_manifests": drive_root_path / "data/manifests",
         "drive_downloads": drive_root_path / "downloads",
         "checkpoints": drive_root_path / "artifacts/checkpoints",
@@ -224,6 +237,82 @@ def resolve_drive_paths(
         paths["model_checkpoints"] = model_dir / "checkpoints_per_epoch"
 
     return paths
+
+
+def _count_zip_pngs(zip_path: Path) -> int:
+    """Count PNG files recorded inside a zip archive central directory."""
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        return sum(
+            1
+            for info in zf.infolist()
+            if not info.is_dir() and info.filename.lower().endswith(".png")
+        )
+
+
+def _count_dir_pngs(root: Path) -> int:
+    """Count PNG files anywhere under root."""
+    if not root.is_dir():
+        return 0
+    return sum(1 for p in root.rglob("*.png") if p.is_file())
+
+
+def _pack_directory_to_zip(src_dir: Path, zip_path: Path) -> None:
+    """Atomically pack src_dir contents into zip_path using a temp file rename."""
+    src_resolved = src_dir.resolve(strict=True)
+    zip_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_zip = zip_path.with_suffix(".zip.tmp")
+    if tmp_zip.exists():
+        tmp_zip.unlink()
+    with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for file_path in sorted(p for p in src_resolved.rglob("*") if p.is_file()):
+            zf.write(file_path, arcname=file_path.relative_to(src_resolved).as_posix())
+    tmp_zip.replace(zip_path)
+
+
+def ensure_clean_dataset(
+    paths: dict[str, Path],
+    *,
+    expected_clean_images: int = 16100,
+    verbose: bool = True,
+) -> Path:
+    """Ensure fast SSD clean_dir has 46-class clean images, synced with Drive clean zip."""
+    clean_dir = paths["clean_dir"]
+    clean_zip = paths["drive_clean_zip"]
+
+    if (clean_dir / "clean_manifest.csv").is_file() and _count_dir_pngs(
+        clean_dir
+    ) >= expected_clean_images:
+        if verbose:
+            print(f"Đã có sẵn clean cache: {clean_dir}")
+        return clean_dir
+
+    if clean_zip.is_file():
+        if clean_dir.exists():
+            shutil.rmtree(clean_dir)
+        if verbose:
+            print(f"Đang giải nén bản sạch từ Drive ({clean_zip.name}) sang SSD...")
+        _safe_extract_zip(clean_zip, clean_dir)
+        if (clean_dir / "clean_manifest.csv").is_file():
+            return clean_dir
+
+    from src.data.cleaning import clean_png_dataset
+
+    if clean_dir.exists():
+        shutil.rmtree(clean_dir)
+    if verbose:
+        print("Chưa có clean zip trên Drive -> đang chạy DATA-02 clean và lưu zip vào Drive...")
+    clean_png_dataset(
+        source=paths["local_etl7_dir"],
+        output=clean_dir,
+        mapping_output=paths["logs"] / "local_label_mapping.json",
+        dataset_version="etl7-hiragana46-clean-v1",
+        source_version="team-etl7-png-20261212",
+        overwrite_mapping=True,
+    )
+    _pack_directory_to_zip(clean_dir, clean_zip)
+    if verbose:
+        print(f"Đã đóng gói bản sạch lên Drive: {clean_zip}")
+    return clean_dir
 
 
 def _safe_extract_zip(zip_path: Path, dest_dir: Path) -> None:
@@ -499,12 +588,11 @@ def mount_drive_and_prepare_data(
     )
 
     for key, path in paths.items():
-        if key not in {"repo_dir", "drive_clean"} and not key.endswith("_zip"):
+        if key not in {"repo_dir", "drive_clean", "clean_dir"} and not key.endswith("_zip"):
             path.mkdir(parents=True, exist_ok=True)
 
     etl7_target_dir = paths["local_etl7_dir"]
-    has_extracted_dirs = any(p.is_dir() for p in etl7_target_dir.iterdir())
-    if download_dataset and not has_extracted_dirs:
+    if download_dataset:
         zip_to_extract: Path | None = None
         if resolved_team is not None:
             shared_zip = resolved_team / DEFAULT_ARCHIVE_FILENAME
@@ -522,7 +610,12 @@ def mount_drive_and_prepare_data(
                 gdown.download(id=etl7_gdrive_id, output=str(zip_path), quiet=False)
             zip_to_extract = zip_path
 
-        _safe_extract_zip(zip_to_extract, etl7_target_dir)
+        expected_pngs = _count_zip_pngs(zip_to_extract)
+        current_pngs = _count_dir_pngs(etl7_target_dir)
+        if current_pngs < expected_pngs:
+            if etl7_target_dir.exists():
+                shutil.rmtree(etl7_target_dir)
+            _safe_extract_zip(zip_to_extract, etl7_target_dir)
 
     class_dirs = sorted([d for d in etl7_target_dir.iterdir() if d.is_dir()])
     total_images = sum(len(list(d.glob("*.png"))) for d in class_dirs)
@@ -647,10 +740,11 @@ def setup_environment(
     install_deps: bool = True,
     mount_drive: bool = True,
     download_dataset: bool = True,
+    prepare_clean: bool = True,
     persist_to_drive: bool = True,
     verbose: bool = True,
 ) -> dict[str, Any]:
-    """Mount Drive first, persist repo/data on Drive, seed RNGs, and log provenance."""
+    """Mount Drive, persist repo/zips/artifacts on Drive, cache PNGs on SSD, and log provenance."""
     hw_info = check_hardware(verbose=verbose)
     data_info = mount_drive_and_prepare_data(
         drive_root=drive_root,
@@ -676,6 +770,8 @@ def setup_environment(
         install_deps=install_deps,
         verbose=verbose,
     )
+    if download_dataset and prepare_clean:
+        ensure_clean_dataset(data_info["paths"], verbose=verbose)
     seed_everything(seed)
 
     device: Any = "cpu"
