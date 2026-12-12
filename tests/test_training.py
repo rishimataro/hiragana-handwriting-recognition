@@ -219,7 +219,9 @@ def test_early_stopping_min_max_patience_and_state_dict() -> None:
         es.step(math.nan, epoch=4)
 
 
-def test_history_csv_writer_and_run_logger(tmp_path: Path) -> None:
+def test_history_csv_writer_and_run_logger(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """HistoryCSVWriter writes schema rows and RunLogger records run metadata without duplicates."""
     from src.utils.logger import (
         HISTORY_COLUMNS,
@@ -268,12 +270,17 @@ def test_history_csv_writer_and_run_logger(tmp_path: Path) -> None:
         writer.validate_existing_history(expected_last_epoch=3)
 
     logger = RunLogger(run_id="test_run", log_dir=tmp_path / "logs")
+    logger.info("hello-live-colab-log")
+    captured = capsys.readouterr()
+    assert "hello-live-colab-log" in captured.out
+    assert "hello-live-colab-log" in logger.log_file.read_text(encoding="utf-8")
     meta_path = logger.write_metadata(
         {"run_id": "test_run", "status": "completed", "stop_reason": "max_epochs"}
     )
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     assert meta["status"] == "completed"
     assert meta["stop_reason"] == "max_epochs"
+    logger.close()
 
 
 def test_train_cli_help_and_error_exit(tmp_path: Path) -> None:
