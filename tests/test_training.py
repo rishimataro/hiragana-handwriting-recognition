@@ -89,6 +89,9 @@ def test_compose_config_merges_without_mutating_inputs(tmp_path: Path) -> None:
         ({"training": {"batch_size": -1}}, "batch_size"),
         ({"training": {"optimizer": {"name": "rmsprop", "weight_decay": 0.0}}}, "optimizer"),
         ({"training": {"loss": "mse"}}, "loss"),
+        ({"training": {"label_smoothing": -0.01}}, "label_smoothing"),
+        ({"training": {"label_smoothing": 1.0}}, "label_smoothing"),
+        ({"training": {"label_smoothing": True}}, "label_smoothing"),
         ({"runtime": {"device": "tpu"}}, "device"),
         ({"runtime": {"num_workers": -1}}, "num_workers"),
         ({"runtime": {"deterministic": "yes"}}, "deterministic"),
@@ -314,8 +317,15 @@ def test_train_cli_help_and_error_exit(tmp_path: Path) -> None:
 def test_optimizer_scheduler_validation_and_model_resolution() -> None:
     """Optimizer/scheduler validators and model builder resolution reject invalid inputs."""
     from scripts.train import resolve_model_builder
-    from src.training.optimizer import validate_optimizer_config
+    from src.training.optimizer import validate_loss_config, validate_optimizer_config
     from src.training.scheduler import validate_scheduler_config
+
+    loss_cfg = validate_loss_config("cross_entropy", label_smoothing=0.05)
+    assert loss_cfg == {"name": "cross_entropy", "label_smoothing": pytest.approx(0.05)}
+    with pytest.raises(ValueError, match="label_smoothing"):
+        validate_loss_config("cross_entropy", label_smoothing=1.0)
+    with pytest.raises(ValueError, match="label_smoothing"):
+        validate_loss_config("cross_entropy", label_smoothing=-0.1)
 
     opt = validate_optimizer_config({"name": "adam", "weight_decay": 1e-4}, learning_rate=1e-3)
     assert opt["name"] == "adam"
@@ -355,6 +365,8 @@ def test_trainer_epoch_and_validation_loop_with_torch() -> None:
     device = resolve_device("cpu")
     model = nn.Sequential(nn.Flatten(), nn.Linear(3 * 8 * 8, 6))
     criterion = build_loss("cross_entropy")
+    criterion_ls = build_loss("cross_entropy", label_smoothing=0.05)
+    assert criterion_ls.label_smoothing == pytest.approx(0.05)
     optimizer = build_optimizer(model, {"name": "adam", "weight_decay": 0.0}, learning_rate=0.01)
 
     # 10 samples with batch_size=4 -> batches of 4, 4, 2 (tests uneven final batch weighting)

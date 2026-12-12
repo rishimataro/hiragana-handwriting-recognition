@@ -312,7 +312,10 @@ def fit(
     dataset_version = str(dataset_cfg.get("version") or "unspecified")
     mapping_ref = str(dataset_cfg.get("label_mapping") or "data/manifests/label_mapping.json")
 
-    criterion = build_loss(str(training_cfg["loss"]))
+    criterion = build_loss(
+        str(training_cfg["loss"]),
+        label_smoothing=float(training_cfg.get("label_smoothing", 0.0)),
+    )
     optimizer = build_optimizer(
         model,
         training_cfg["optimizer"],

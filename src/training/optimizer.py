@@ -74,15 +74,38 @@ def validate_optimizer_config(
     return normalized
 
 
-def build_loss(loss_name: str = "cross_entropy") -> Any:
-    """Build CrossEntropyLoss operating on raw logits (no Softmax in model)."""
+def validate_loss_config(
+    loss_name: str = "cross_entropy",
+    *,
+    label_smoothing: float = 0.0,
+) -> dict[str, Any]:
+    """Validate loss function name and optional label smoothing into a fresh normalized dict."""
     normalized = str(loss_name).strip().lower()
     if normalized not in SUPPORTED_LOSSES:
         raise ValueError(
             f"Unsupported loss {loss_name!r}; expected one of {sorted(SUPPORTED_LOSSES)}"
         )
+    if (
+        isinstance(label_smoothing, bool)
+        or not isinstance(label_smoothing, (int, float))
+        or not math.isfinite(label_smoothing)
+        or not (0.0 <= float(label_smoothing) < 1.0)
+    ):
+        raise ValueError(
+            f"label_smoothing must be a finite float in [0.0, 1.0), got {label_smoothing!r}"
+        )
+    return {"name": normalized, "label_smoothing": float(label_smoothing)}
+
+
+def build_loss(
+    loss_name: str = "cross_entropy",
+    *,
+    label_smoothing: float = 0.0,
+) -> Any:
+    """Build CrossEntropyLoss operating on raw logits (no Softmax in model)."""
+    cfg = validate_loss_config(loss_name, label_smoothing=label_smoothing)
     torch_mod = _require_torch()
-    return torch_mod.nn.CrossEntropyLoss()
+    return torch_mod.nn.CrossEntropyLoss(label_smoothing=cfg["label_smoothing"])
 
 
 def build_optimizer(
