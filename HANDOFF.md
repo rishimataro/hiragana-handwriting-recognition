@@ -1,21 +1,23 @@
 # HANDOFF — Bàn giao dự án Hiragana Handwriting Recognition
 
-Cập nhật ngày 12/12/2026 (~15:18 UTC+7, Asia/Saigon); đã commit/push `DATA-03` mở PR [#69](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/69) vào `develop` (CI SUCCESS) và hoàn tất triển khai + kiểm chứng `DATA-04 (#4)` trên nhánh `feature/data-04-preprocessing`.
+Cập nhật ngày 12/12/2026 (~15:54 UTC+7, Asia/Saigon); PR [#72](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/72) (`DATA-05`) đã MERGED vào `develop` (`956b9cc`), PR [#73](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73) (`DATA-06`) đang OPEN vào `develop`, và đồng bộ PR [#71](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/71) (`DATA-04`) vào `develop`.
 Workspace: `E:/SEM7/03_HOCMAY/hiragana-handwriting-recognition`.
-File: `HANDOFF.md` ở repository root. Bản này thay nội dung cũ, ghi điểm dừng chính xác sau khi hoàn tất triển khai local DATA-04.
+File: `HANDOFF.md` ở repository root. Bản này ghi điểm dừng khi đồng bộ `DATA-04` với `develop` trước khi merge vào `develop`/`main` và chuyển sang `DATA-07 (#7)`.
 
 ## 1. Đọc ngay: điểm dừng chính xác
 
 - **Gitflow & Branch hiện tại:**
-  - `origin/main` và local `main`: `63112f1d7c8b42c121f1b25c22d50bd1a80cc7d1` (PR #66, #68 đã MERGED).
-  - `origin/develop` và local `develop`: `0895ce0cd24de85f8b31c5d9bde562ecf4d9b136` (PR [#67](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/67) `DATA-02` đã MERGED).
-  - **PR #69 (`DATA-03`):** [#69 — feat: DATA-03 add reproducible clean-manifest EDA and notebook](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/69), `OPEN`, base `develop`, head `feature/data-03-eda` (`8676363`); cả hai check CI `Scaffold checks` đều **SUCCESS**.
-  - **Branch đang mở:** `feature/data-04-preprocessing` (tách trực tiếp từ `develop` `0895ce0`). Toàn bộ thay đổi DATA-04 hiện ở working tree của `feature/data-04-preprocessing`, **chưa commit/push**.
-- **DATA-04 #4 (đã triển khai xong code, tests, docs & kiểm chứng 46 lớp thật + ví dụ before/after):**
+  - `origin/main` và local `main`: `f617185ec6548f104b01583dd8ba9d367e72c317` (PR #66, #68, #70 đã MERGED).
+  - `origin/develop`: `956b9cc` (PR #67 `DATA-02`, PR #69 `DATA-03`, PR #72 `DATA-05` đã MERGED).
+  - **PR #71 (`DATA-04`):** [#71 — feat: DATA-04 implement shared deterministic image preprocessing](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/71), base `develop`, head `feature/data-04-preprocessing` (đã đồng bộ với `origin/develop`).
+  - **PR #73 (`DATA-06`):** [#73 — feat: DATA-06 implement train-only label-preserving augmentation](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73), `OPEN`, base `develop`, head `feature/data-06-augmentation` (`5ba3107`).
+- **DATA-04 #4 (đã triển khai code, tests, docs & kiểm chứng 46 lớp thật + ví dụ before/after):**
   - Module mới: `src/data/preprocessing.py` (`PreprocessingConfig`, chuẩn hóa polarity `bright_foreground`, crop bounding box Otsu có `margin_ratio=0.12` giữ nguyên tỷ lệ, resize `64×64` RGB 3 kênh, chuẩn hóa CHW `(3, 64, 64)` mặc định `mean=std=(0.5, 0.5, 0.5)`, cầu nối `preprocess_to_tensor` cho PyTorch và `fit_train_channel_stats` chỉ dùng tập train).
-  - Kiểm thử: `tests/test_preprocessing.py` (không còn skip; xác nhận RED `11 failed` trước khi code) → đạt GREEN, tổng suite đạt **`60 passed, 5 skipped`**, coverage `src.data` = **`94.34%`** (`src/data/preprocessing.py`: `92%`), Ruff và `scripts/check_scaffold.py` sạch.
-  - Kiểm chứng thực tế: chạy qua đại diện cả `46` lớp sạch ETL7 (`(3, 64, 64)` hữu hạn trong `[-1.0, 0.8824]`) và sinh bảng đối chiếu trực quan `artifacts/figures/data04/before_after_examples.png` (ảnh nhỏ, lệch góc, màu RGB đảo nền và mẫu ETL7). Chi tiết tại [DATA04_PREPROCESSING_REPORT.md](docs/DATA04_PREPROCESSING_REPORT.md).
-- **Task tiếp theo của `rishimataro`:** Khi được giao, commit/push `feature/data-04-preprocessing` & mở PR vào `develop` (`Refs #4`), sau đó chốt phương án split không `writer_id` cho `DATA-05 (#5)`.
+  - Kiểm chứng thực tế: chạy qua đại diện cả `46` lớp sạch ETL7 (`(3, 64, 64)` hữu hạn trong `[-1.0, 0.8824]`) và sinh bảng đối chiếu trực quan `artifacts/figures/data04/before_after_examples.png`. Chi tiết tại [DATA04_PREPROCESSING_REPORT.md](docs/DATA04_PREPROCESSING_REPORT.md).
+- **DATA-05 #5 (đã MERGED vào `develop` qua PR #72):**
+  - Module mới: `src/data/split.py`, `--mode split` trong `scripts/prepare_dataset.py`, cập nhật `configs/dataset.yaml` (`split.status: confirmed`, `split.method: stratified`).
+  - Manifests đã xuất tại `data/manifests/`: `train.csv` (**`11.270`**), `validation.csv` (**`2.415`**), `test.csv` (**`2.415`**), `split_report.json` — tổng **`16.100`** mẫu (`0.70 / 0.15 / 0.15`), đủ `46/46` lớp ở cả 3 tập, **`0`** giao nhau `sample_id` / `source_record_id` / `pixel_sha256`, `split_digest_sha256 = e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2`. Chi tiết tại [DATA05_SPLIT_REPORT.md](docs/DATA05_SPLIT_REPORT.md).
+- **Task tiếp theo của `rishimataro`:** Merge PR #71 (`DATA-04`) vào `develop`, merge `develop` (`DATA-04` + `DATA-05`) vào `main`, rồi triển khai `DATA-07 (#7)` (`src/data/dataset.py`, `src/data/dataloader.py`).
 
 Độ tin cậy: **Xác minh** = đã đọc code/files/Git/GitHub hoặc chạy lệnh; **Lịch sử** = bằng chứng phiên trước ghi rõ; **Người dùng xác nhận** không đồng nghĩa nghiệm thu tự động; **Đề xuất/chờ** không được coi là quyết định đã khóa.
 
@@ -57,10 +59,11 @@ Không dùng display name Thuylinh0307 thay username TV01 hoặc biến thể th
 | Task | Issue | Live snapshot | Implementation / điểm cần lưu ý |
 |---|---|---|---|
 | DATA-01 | #1 | OPEN; In progress | PR #66 đã MERGED (`a4b3afe`), snapshot local khớp 100% hash; chờ provenance gốc & xác nhận review nhóm |
-| DATA-02 | #2 | OPEN; In progress | PR [#67](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/67) (`8cb18bd`) đã MERGED vào `develop` (`0895ce0`) & đồng bộ lên `main` (`63112f1`); chờ nghiệm thu nhóm |
-| DATA-03 | #3 | OPEN; In progress | PR [#69](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/69) (`8676363`) OPEN vào `develop`, CI SUCCESS; chờ review thành viên khác |
-| DATA-04 | #4 | OPEN; In progress | Đã triển khai `src/data/preprocessing.py`, `tests/test_preprocessing.py`, [báo cáo DATA-04](docs/DATA04_PREPROCESSING_REPORT.md) trên `feature/data-04-preprocessing` (chưa commit/push) |
-| DATA-05 | #5 | OPEN; In progress | Project hiển thị `In progress` nhưng chưa có implementation; chặn xác nhận phương án split khi thiếu `writer_id` |
+| DATA-02 | #2 | OPEN; In progress | PR [#67](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/67) (`8cb18bd`) đã MERGED vào `develop` & `main`; giữ Issue mở chờ nghiệm thu nhóm |
+| DATA-03 | #3 | OPEN; In progress | PR [#69](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/69) (`8676363`) đã MERGED vào `develop` (`08b3159`) & `main` (`f617185`) |
+| DATA-04 | #4 | OPEN; In progress | PR [#71](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/71) đang OPEN vào `develop` (đồng bộ với `origin/develop` để merge) |
+| DATA-05 | #5 | OPEN; In progress | PR [#72](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/72) đã MERGED vào `develop` (`956b9cc`); `train/validation/test.csv` (`11.270/2.415/2.415`) đã sinh |
+| DATA-06 | #6 | OPEN; In progress | PR [#73](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73) (`5ba3107`) đang OPEN vào `develop` |
 | ENV-01 | #63 | OPEN; Ready | User xác nhận `@TruyenThanhhhh` đã thiết lập xong (`notebooks/environment_setup.py` có trên `main`); không làm lại, chỉ đối chiếu log runtime với owner |
 | ENV-02 | #64 | OPEN; Ready | TV01 (`@nguyenthuylinh05`); docs có nhưng chưa có log xác minh storage/runtime đầy đủ |
 | ENV-03 | #65 | OPEN; Ready | ALL; chờ bảng/log preflight thực tế của đủ bốn thành viên để xác nhận Done |
@@ -77,17 +80,19 @@ Không tự đổi owner/priority/deadline/state để khớp diễn giải củ
 4. DATA-01 cho PNG do user cung cấp: reader, export/acquisition, CLI, tests, provenance/checksum/errors/preview và kiểm chứng dữ liệu thật.
 5. Gitflow/quy trình nhóm/CODEOWNERS/PR template/Colab guide, giữ phân công đã duyệt.
 6. Commit riêng25 file thành92e435e (`feat: DATA-01 add PNG acquisition and team Gitflow`), push `feature/data-pipeline`; PR#66 vào `main` đã CI SUCCESS và đã được `rishimataro` merge thành `a4b3afe` trên `origin/main` lúc `13:45:59+07:00` ngày 12/12/2026.
-7. Hoàn tất DATA-02 (`8cb18bd`, PR [#67](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/67) MERGED vào `develop` `0895ce0` & PR #68 lên `main` `63112f1`).
-8. Hoàn tất DATA-03 (`8676363`, PR [#69](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/69) OPEN vào `develop`, CI SUCCESS).
-9. Tạo nhánh `feature/data-04-preprocessing` từ `develop` (`0895ce0`), triển khai TDD RED→GREEN cho `src/data/preprocessing.py`, `tests/test_preprocessing.py` và [báo cáo DATA-04](docs/DATA04_PREPROCESSING_REPORT.md), chạy kiểm chứng 46 lớp thật và bảng before/after.
+7. Tạo và push `origin/develop` từ `origin/main` (`a4b3afe`), hoàn tất DATA-02 thành commit `8cb18bd` trên `feature/data-02-label-mapping` và mở PR [#67](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/67) vào `develop` (`Refs #2`, MERGED).
+8. Hoàn tất DATA-03 (`8676363`, PR [#69](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/69) MERGED vào `develop` `08b3159` & PR #70 lên `main` `f617185`).
+9. Hoàn tất DATA-04 (`4c56b8b`, PR [#71](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/71) OPEN vào `develop`), đồng bộ với `origin/develop`.
+10. Hoàn tất DATA-05 (`d2bfca1`, PR [#72](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/72) MERGED vào `develop` `956b9cc`), sinh `data/manifests/{train.csv,validation.csv,test.csv,split_report.json}` (`11.270 / 2.415 / 2.415`, `0` leakage).
+11. Hoàn tất DATA-06 (`5ba3107`, PR [#73](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73) OPEN vào `develop`).
 
 Skeleton vẫn còn:
 
-- `src/data/{augmentation,split,dataset,dataloader}.py`: docstring/TODO.
+- `src/data/{dataset,dataloader}.py` (`augmentation.py` đang ở PR #73 chờ merge vào `develop`).
 - `src/models/registry.py` chưa factory; bốn builder raise NotImplementedError, blocks/layers chưa triển khai.
 - `src/training/*`, `src/evaluation/*`, `src/inference/predictor.py`, `src/utils/*`: chưa shared pipeline nghiệp vụ.
 - `scripts/{train,evaluate,compare_models,predict}.py`: help có, execution chưa triển khai.
-- Đã có `data/manifests/label_mapping.json` và clean manifest local; chưa có `train.csv`, `validation.csv`, `test.csv`, training checkpoints, metrics hoặc inference thật.
+- Đã có `data/manifests/{label_mapping.json,train.csv,validation.csv,test.csv,split_report.json}`; chưa có training checkpoints, metrics hoặc inference thật.
 - Hiện có9 notebook ipynb; một số model notebook có bootstrap, không có model/training hoàn chỉnh. Không khôi phục notebook setup cũ.
 
 ## 5. Nguồn dữ liệu, API và artifacts
@@ -192,15 +197,16 @@ Không reimport vì mất nguồn local. Dùng báo cáo tracked và live GitHub
 
 ## 7. Kiểm tra, CI và giới hạn bằng chứng
 
-Đã chạy trực tiếp trên nhánh `feature/data-02-label-mapping` sau khi triển khai DATA-02:
+Đã chạy trực tiếp trên nhánh `feature/data-03-eda` sau khi triển khai DATA-03:
 
-- Full pytest **`48 passed, 6 skipped`**; unit/integration/CLI E2E dùng fixture tổng hợp nhỏ, không cần Torch/dataset thật.
-- `--cov=src.data --cov-report=term-missing --cov-fail-under=80`: **`95,46%`** branch+statement data logic (`cleaning.py`: `97%`, `label_mapping.py`: `94%`, `acquisition.py`: `96%`, `etl_parser.py`: `94%`). Module docstring 0 statement không tính là tính năng đã test.
-- Ruff toàn repo (`ruff check .`), `ruff format --check` trên các file Python DATA-02, `compileall`, `scripts/check_scaffold.py` và `git diff --check` đều đạt.
-- Kiểm chứng dữ liệu thật sau DATA-02:
+- Full pytest **`51 passed, 6 skipped`**; unit/integration/CLI E2E dùng fixture tổng hợp nhỏ, không cần Torch/dataset thật.
+- `--cov=src.data --cov-report=term-missing --cov-fail-under=80`: **`94,37%`** branch+statement data logic (`cleaning.py`: `97%`, `acquisition.py`: `96%`, `etl_parser.py`: `94%`, `label_mapping.py`: `94%`, `eda.py`: `93%`). Module docstring 0 statement không tính là tính năng đã test.
+- Ruff toàn repo (`ruff check .`), `ruff format --check` trên các file Python DATA-02/03, `compileall`, `scripts/check_scaffold.py` và `git diff --check` đều đạt.
+- CI trên GitHub cho PR [#67](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/67) (`8cb18bd`, `feature/data-02-label-mapping` → `develop`) đã chạy **SUCCESS**.
+- Kiểm chứng dữ liệu thật sau DATA-02 & DATA-03:
   - `16.800` ảnh `data/raw/` và `16.800` ảnh `etl7_png_snapshot_v1` bất biến 100% (`0` thay đổi SHA256).
-  - `16.100` ảnh sạch trong `data/processed/etl7_hiragana46_clean_v1/` khớp 100% `sha256` & `pixel_sha256` trong `clean_manifest.csv` (`clean_manifest_sha256 = 647eb4c7eb7612e63291f60be3b95ea4fcd7fc0ca5b14b14f0bad4e1cc0cfe2e`), `label_mapping_sha256 = 9ea20b1e3ab46f81ebb225bdb1556fa69f8b83c329a60a877c13a2f1c3494986`.
-- Audit lịch sử trước commit DATA-01: `pip-audit --local` không known vulnerabilities trong venv; không thêm dependency mới ở DATA-02.
+  - `16.100` ảnh sạch trong `data/processed/etl7_hiragana46_clean_v1/` khớp 100% `sha256` & `pixel_sha256` trong `clean_manifest.csv`; chạy toàn bộ 5 code cells của `notebooks/01_dataset_eda.ipynb` thành công từ đầu đến cuối, sinh đủ 4 biểu đồ PNG + 2 file thống kê trong `artifacts/*/data03/`.
+- Audit lịch sử trước commit DATA-01: `pip-audit --local` không known vulnerabilities trong venv; không thêm dependency mới ở DATA-02/03.
 
 CI đúng SHA92e435e đã đọc lại SUCCESS:
 
@@ -282,9 +288,9 @@ Các ID là issue đã có, không tạo issue mới từ bảng này. Priority 
 | ID / owner / ưu tiên | Trạng thái | Mục tiêu / dependency | File/module và hướng triển khai | Acceptance Criteria / DoD riêng |
 |---|---|---|---|---|
 | DATA-01 #1 /TV04/P0 | PR #66 đã MERGED (`a4b3afe`), Issue OPEN / In progress | Nghiệm thu nguồn PNG; không dependency task | Report/provenance/snapshot; bổ sung nguồn/converter/terms và xác nhận reviewer | Verify code/data và giới hạn, reviewer xác nhận; không tự đóng khi còn thiếu provenance |
-| DATA-02 #2 /TV04/P0 | Code/tests/artifacts hoàn tất trên `feature/data-02-label-mapping`; chờ commit/PR `develop` & review | Clean/mapping; DATA-01 | `src/data/label_mapping.py`, `src/data/cleaning.py`, `data/manifests/label_mapping.json`, `tests/test_{label_mapping,cleaning}.py` | Đã đạt đủ AC kỹ thuật (song ánh 46↔0–45 `gojuon`, `16.100` clean IDs, `0` pixel dup/conflict, loại `700` dấu phụ, `spotcheck_confusable.png`); cần PR + review vào `develop` trước khi Done |
-| DATA-03 #3 /TV04/P0 | Project In progress; sẵn sàng bắt đầu sau DATA-02 | EDA; DATA-01,02 | `notebooks/01_dataset_eda.ipynb`, visualization; `clean_manifest.csv` + `label_mapping.json` | Thống kê/ảnh/plots thật trên 16.100 ảnh 46 lớp, ghi giới hạn writer metadata; xóa cell outputs nhạy cảm nếu quy định check_scaffold yêu cầu hoặc theo hướng dẫn Colab |
-| DATA-04 #4 /TV04/P0 | Project In progress; sẵn sàng bắt đầu sau DATA-02 | Preprocess; DATA-02 | `src/data/preprocessing.py`, `tests/test_preprocessing.py`; raw bất biến | Polarity/resize `64×63 → 64×64`/RGB 3 kênh/tensor/normalization theo contract đã xác nhận; train/eval/inference thống nhất |
+| DATA-02 #2 /TV04/P0 | PR [#67](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/67) OPEN vào `develop` (`8cb18bd`, CI SUCCESS) | Clean/mapping; DATA-01 | `src/data/label_mapping.py`, `src/data/cleaning.py`, `data/manifests/label_mapping.json`, `tests/test_{label_mapping,cleaning}.py` | Đã đạt đủ AC kỹ thuật; chờ thành viên khác author review & squash-merge vào `develop` trước khi Done |
+| DATA-03 #3 /TV04/P0 | Code/tests/notebook/figures hoàn tất trên `feature/data-03-eda`; chờ commit/PR | EDA; DATA-01,02 | `src/data/eda.py`, `tests/test_eda.py`, `notebooks/01_dataset_eda.ipynb`, [DATA03_EDA_REPORT.md](docs/DATA03_EDA_REPORT.md) | Tổng cột biểu đồ = `16.100` dòng manifest sạch, đủ 46 lớp (`seed=42`), nhận xét polarity/nét/cặp dễ nhầm dựa trên dữ liệu thật; cần PR + review trước khi Done |
+| DATA-04 #4 /TV04/P0 | Project In progress; sẵn sàng bắt đầu tiếp theo | Preprocess; DATA-02 | `src/data/preprocessing.py`, `tests/test_preprocessing.py`; raw bất biến | Polarity `bright_foreground_on_dark_background`, resize/pad `64×63 → 64×64`, RGB 3 kênh, tensor float32/normalization thống nhất train/eval/inference |
 | DATA-05 #5 /TV04/P0 | Project In progress; chặn writer/protocol | Shared split; DATA-02,04 | `src/data/split.py`, manifests/config; không đoán writer | Seed42 tái lập, không duplicate/writer leakage, hashes/class coverage, protocol/tỷ lệ được xác nhận |
 | DATA-06 #6 /TV04/P0 | Skeleton | Augmentation; DATA-04,05 | `src/data/augmentation.py`, tests/preview | Train-only/bảo toàn nhãn; không flip hoặc random val/test; config/evidence |
 | DATA-07 #7 /TV04/P0 | Skeleton | Dataset/loader; DATA-04,05 | `src/data/dataset.py`, `dataloader.py`, tests | BCHW/long/range, seed workers/shuffle train, path/image errors; không split trong notebook |
@@ -297,11 +303,8 @@ Việc Gitflow admin còn lại: cấu hình branch protection trên GitHub cho 
 
 ## 12. Hành động tiếp theo từ điểm dừng hiện tại
 
-2. Khi người dùng giao commit/push/PR cho DATA-04:
-   - Stage tường minh các file thuộc DATA-04, kiểm tra `git diff --cached --check`.
-   - Commit với message: `feat: DATA-04 implement shared deterministic image preprocessing`.
-   - Push `git push -u origin feature/data-04-preprocessing` và mở PR trực tiếp vào base **`develop`** với `Refs #4`.
-3. Chốt phương án split không `writer_id` (stratified 70/15/15 `seed=42` có ghi giới hạn) rồi chuyển sang `DATA-05 (#5)` (`src/data/split.py`).
+1. Merge PR #71 (`DATA-04`) vào `develop`, rồi mở release PR merge `develop` (`DATA-04` + `DATA-05`) vào `main`.
+2. Tiếp tục triển khai `DATA-07 (#7)` (`src/data/dataset.py`, `src/data/dataloader.py`, `tests/test_dataset.py`) từ nhánh `develop` đã cập nhật.
 
 Lệnh chỉ đọc kiểm tra nhanh trạng thái hiện tại:
 
@@ -365,7 +368,7 @@ Artifact ignored không đi theo Git. Snapshot/coverage/audit report/pr-preserve
 
 ## 15. Checklist bàn giao hiện tại
 
-- Đã commit/push `DATA-03` (`8676363`) mở PR [#69](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/69) vào `develop` (CI SUCCESS).
-- Đã tạo nhánh `feature/data-04-preprocessing` từ `develop` (`0895ce0`) và hoàn tất `src/data/preprocessing.py`, `tests/test_preprocessing.py`, [DATA04_PREPROCESSING_REPORT.md](docs/DATA04_PREPROCESSING_REPORT.md) cùng kiểm chứng trên 46 lớp sạch thật + ví dụ before/after.
-- Không tự commit/push thay đổi của `DATA-04` khi chưa được giao, không tự merge PR #69, không tự đóng Issue và không sửa trạng thái Project hay quyền GitHub.
+- Đã hợp nhất thay đổi `origin/develop` (`DATA-05`, PR [#72](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/72) `MERGED`) vào `feature/data-04-preprocessing` (PR [#71](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/71)), sẵn sàng merge vào `develop` và `main`.
+- Đã hoàn tất `DATA-04` (`src/data/preprocessing.py`), `DATA-05` (`src/data/split.py`, `data/manifests/{train.csv,validation.csv,test.csv,split_report.json}`) và `DATA-06` (`src/data/augmentation.py`, PR [#73](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73) `OPEN`).
+- Không tự đóng Issue và không sửa trạng thái Project hay quyền GitHub ngoài phạm vi được giao.
 - Đã chạy kiểm tra sau cùng: `scripts/check_scaffold.py`, `compileall`, `ruff check .`, `ruff format --check`, `pytest --cov=src.data --cov-fail-under=80` và `git diff --check`.

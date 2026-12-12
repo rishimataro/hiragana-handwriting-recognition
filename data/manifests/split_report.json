@@ -1,0 +1,318 @@
+{
+  "actual_ratios": {
+    "test": 0.15,
+    "train": 0.7,
+    "validation": 0.15
+  },
+  "all_46_classes_in_every_split": true,
+  "configured_ratios": {
+    "test": 0.15,
+    "train": 0.7,
+    "validation": 0.15
+  },
+  "counts": {
+    "test": 2415,
+    "train": 11270,
+    "validation": 2415
+  },
+  "dataset_version": "etl7-hiragana46-clean-v1",
+  "hashes": {
+    "clean_manifest_sha256": "647eb4c7eb7612e63291f60be3b95ea4fcd7fc0ca5b14b14f0bad4e1cc0cfe2e",
+    "label_mapping_sha256": "9ea20b1e3ab46f81ebb225bdb1556fa69f8b83c329a60a877c13a2f1c3494986",
+    "test_csv_sha256": "5256de72ac48701ff2507694ec9943117e007fc145e31945e9ac61f7d3253d9f",
+    "train_csv_sha256": "073f406780123bff2b2b2f7f24c3f10fcef0f6b961e377f6a15abeb7f3bea588",
+    "validation_csv_sha256": "0c4f243792a3259a672a0a84147e16c68ae929cf499b55aa8bef99ce015e9c63"
+  },
+  "leakage_checks": {
+    "pixel_sha256_overlap": 0,
+    "sample_id_overlap": 0,
+    "source_record_id_overlap": 0,
+    "writer_id_overlap": 0
+  },
+  "method": "stratified",
+  "per_class_counts": {
+    "00_あ_0xb1": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "01_い_0xb2": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "02_う_0xb3": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "03_え_0xb4": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "04_お_0xb5": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "05_か_0xb6": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "06_き_0xb7": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "07_く_0xb8": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "08_け_0xb9": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "09_こ_0xba": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "10_さ_0xbb": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "11_し_0xbc": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "12_す_0xbd": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "13_せ_0xbe": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "14_そ_0xbf": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "15_た_0xc0": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "16_ち_0xc1": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "17_つ_0xc2": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "18_て_0xc3": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "19_と_0xc4": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "20_な_0xc5": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "21_に_0xc6": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "22_ぬ_0xc7": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "23_ね_0xc8": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "24_の_0xc9": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "25_は_0xca": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "26_ひ_0xcb": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "27_ふ_0xcc": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "28_へ_0xcd": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "29_ほ_0xce": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "30_ま_0xcf": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "31_み_0xd0": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "32_む_0xd1": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "33_め_0xd2": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "34_も_0xd3": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "35_や_0xd4": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "36_ゆ_0xd5": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "37_よ_0xd6": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "38_ら_0xd7": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "39_り_0xd8": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "40_る_0xd9": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "41_れ_0xda": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "42_ろ_0xdb": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "43_わ_0xdc": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    },
+    "44_を_0xa6": {
+      "test": 52,
+      "total": 350,
+      "train": 245,
+      "validation": 53
+    },
+    "45_ん_0xdd": {
+      "test": 53,
+      "total": 350,
+      "train": 245,
+      "validation": 52
+    }
+  },
+  "schema_version": 1,
+  "seed": 42,
+  "source_version": "team-etl7-png-20261212",
+  "split_digest_sha256": "e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2",
+  "task_id": "DATA-05",
+  "timestamp_utc": "2026-12-12T08:37:13.157748+00:00",
+  "total_rows": 16100
+}
