@@ -11,6 +11,7 @@
 /configs/dataset.yaml @rishimataro
 /data/README.md @rishimataro
 /data/manifests/ @rishimataro
+/tests/test_augmentation.py @rishimataro
 /tests/test_cleaning.py @rishimataro
 /tests/test_dataset.py @rishimataro
 /tests/test_eda.py @rishimataro

@@ -1,23 +1,21 @@
 # HANDOFF — Bàn giao dự án Hiragana Handwriting Recognition
 
-Cập nhật ngày 12/12/2026 (~15:54 UTC+7, Asia/Saigon); PR [#72](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/72) (`DATA-05`) đã MERGED vào `develop` (`956b9cc`), PR [#73](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73) (`DATA-06`) đang OPEN vào `develop`, và đồng bộ PR [#71](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/71) (`DATA-04`) vào `develop`.
+Cập nhật ngày 12/12/2026 (~16:15 UTC+7, Asia/Saigon); PR [#74](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/74) (`87666b2`), PR [#75](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/75) (`92a5abf` lên `main`) và PR [#76](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/76) (`DATA-07`, `7390ae2` lên `develop`) đã MERGED; đồng bộ PR [#73](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73) (`DATA-06`) với `origin/develop` (`7390ae2`).
 Workspace: `E:/SEM7/03_HOCMAY/hiragana-handwriting-recognition`.
-File: `HANDOFF.md` ở repository root. Bản này ghi điểm dừng khi đồng bộ `DATA-04` với `develop` trước khi merge vào `develop`/`main` và chuyển sang `DATA-07 (#7)`.
+File: `HANDOFF.md` ở repository root. Bản này ghi điểm dừng khi đồng bộ `DATA-06` (`PR #73`) với `develop` (`7390ae2`).
 
 ## 1. Đọc ngay: điểm dừng chính xác
 
 - **Gitflow & Branch hiện tại:**
-  - `origin/main` và local `main`: `f617185ec6548f104b01583dd8ba9d367e72c317` (PR #66, #68, #70 đã MERGED).
-  - `origin/develop`: `956b9cc` (PR #67 `DATA-02`, PR #69 `DATA-03`, PR #72 `DATA-05` đã MERGED).
-  - **PR #71 (`DATA-04`):** [#71 — feat: DATA-04 implement shared deterministic image preprocessing](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/71), base `develop`, head `feature/data-04-preprocessing` (đã đồng bộ với `origin/develop`).
-  - **PR #73 (`DATA-06`):** [#73 — feat: DATA-06 implement train-only label-preserving augmentation](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73), `OPEN`, base `develop`, head `feature/data-06-augmentation` (`5ba3107`).
-- **DATA-04 #4 (đã triển khai code, tests, docs & kiểm chứng 46 lớp thật + ví dụ before/after):**
-  - Module mới: `src/data/preprocessing.py` (`PreprocessingConfig`, chuẩn hóa polarity `bright_foreground`, crop bounding box Otsu có `margin_ratio=0.12` giữ nguyên tỷ lệ, resize `64×64` RGB 3 kênh, chuẩn hóa CHW `(3, 64, 64)` mặc định `mean=std=(0.5, 0.5, 0.5)`, cầu nối `preprocess_to_tensor` cho PyTorch và `fit_train_channel_stats` chỉ dùng tập train).
-  - Kiểm chứng thực tế: chạy qua đại diện cả `46` lớp sạch ETL7 (`(3, 64, 64)` hữu hạn trong `[-1.0, 0.8824]`) và sinh bảng đối chiếu trực quan `artifacts/figures/data04/before_after_examples.png`. Chi tiết tại [DATA04_PREPROCESSING_REPORT.md](docs/DATA04_PREPROCESSING_REPORT.md).
-- **DATA-05 #5 (đã MERGED vào `develop` qua PR #72):**
-  - Module mới: `src/data/split.py`, `--mode split` trong `scripts/prepare_dataset.py`, cập nhật `configs/dataset.yaml` (`split.status: confirmed`, `split.method: stratified`).
-  - Manifests đã xuất tại `data/manifests/`: `train.csv` (**`11.270`**), `validation.csv` (**`2.415`**), `test.csv` (**`2.415`**), `split_report.json` — tổng **`16.100`** mẫu (`0.70 / 0.15 / 0.15`), đủ `46/46` lớp ở cả 3 tập, **`0`** giao nhau `sample_id` / `source_record_id` / `pixel_sha256`, `split_digest_sha256 = e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2`. Chi tiết tại [DATA05_SPLIT_REPORT.md](docs/DATA05_SPLIT_REPORT.md).
-- **Task tiếp theo của `rishimataro`:** Merge PR #71 (`DATA-04`) vào `develop`, merge `develop` (`DATA-04` + `DATA-05`) vào `main`, rồi triển khai `DATA-07 (#7)` (`src/data/dataset.py`, `src/data/dataloader.py`).
+  - `origin/main`: `92a5abf` (đã MERGED PR #74 `87666b2` và hotfix PR #75 `92a5abf` dọn Colab outputs/lint).
+  - `origin/develop`: `7390ae2` (PR #67 `DATA-02`, PR #69 `DATA-03`, PR #72 `DATA-05`, PR #71 `DATA-04`, PR #76 `DATA-07` đều đã MERGED).
+  - **PR #73 (`DATA-06`):** [#73 — feat: DATA-06 implement train-only label-preserving augmentation](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73), `OPEN`, base `develop`, head `feature/data-06-augmentation` (đã đồng bộ với `origin/develop` `7390ae2`).
+  - **PR #77 (`develop` → `main`):** [#77 — Develop](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/77), `OPEN`, cần đồng bộ `main` (`92a5abf`) → `develop` theo Gitflow sau hotfix #75.
+- **DATA-06 #6 (đã triển khai xong code, tests, docs & lưới trực quan 6 lớp nhiều nét):**
+  - Module mới: `src/data/augmentation.py` (`AugmentationConfig`, `validate_augmentation_config`, `augmentation_config_from_dict`, `apply_augmentation`, `derive_sample_seed`, `make_worker_seed_fn`, `render_augmentation_grid`).
+  - Cấu hình `configs/dataset.yaml`: `scope: train_only`, `enabled: false` (mặc định tắt cho baseline EXP-01), `rotation_degrees: 5`, `translate_fraction: [0.05, 0.05]`, `scale_range: [0.95, 1.05]`, `horizontal_flip: false`, `vertical_flip: false`.
+  - Kiểm thử & trực quan: `tests/test_augmentation.py` và sinh `artifacts/figures/data06/augmentation_grid.png` trên 6 lớp thật (`あ`, `ぬ`, `め`, `ほ`, `を`, `ん`). Chi tiết tại [DATA06_AUGMENTATION_REPORT.md](docs/DATA06_AUGMENTATION_REPORT.md).
+- **Task tiếp theo của `rishimataro`:** Merge PR #73 (`DATA-06`) vào `develop`, đồng bộ `main` → `develop` cho PR #77 (`develop` → `main`), rồi thực hiện `DATA-08 (#8)`.
 
 Độ tin cậy: **Xác minh** = đã đọc code/files/Git/GitHub hoặc chạy lệnh; **Lịch sử** = bằng chứng phiên trước ghi rõ; **Người dùng xác nhận** không đồng nghĩa nghiệm thu tự động; **Đề xuất/chờ** không được coi là quyết định đã khóa.
 
@@ -61,9 +59,10 @@ Không dùng display name Thuylinh0307 thay username TV01 hoặc biến thể th
 | DATA-01 | #1 | OPEN; In progress | PR #66 đã MERGED (`a4b3afe`), snapshot local khớp 100% hash; chờ provenance gốc & xác nhận review nhóm |
 | DATA-02 | #2 | OPEN; In progress | PR [#67](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/67) (`8cb18bd`) đã MERGED vào `develop` & `main`; giữ Issue mở chờ nghiệm thu nhóm |
 | DATA-03 | #3 | OPEN; In progress | PR [#69](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/69) (`8676363`) đã MERGED vào `develop` (`08b3159`) & `main` (`f617185`) |
-| DATA-04 | #4 | OPEN; In progress | PR [#71](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/71) đang OPEN vào `develop` (đồng bộ với `origin/develop` để merge) |
-| DATA-05 | #5 | OPEN; In progress | PR [#72](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/72) đã MERGED vào `develop` (`956b9cc`); `train/validation/test.csv` (`11.270/2.415/2.415`) đã sinh |
-| DATA-06 | #6 | OPEN; In progress | PR [#73](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73) (`5ba3107`) đang OPEN vào `develop` |
+| DATA-04 | #4 | OPEN; In progress | PR [#71](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/71) đã MERGED vào `develop` (`788c017`) và `main` (`87666b2`) |
+| DATA-05 | #5 | OPEN; In progress | PR [#72](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/72) đã MERGED vào `develop` (`956b9cc`) và `main` (`87666b2`); `train/validation/test.csv` (`11.270/2.415/2.415`) đã sinh |
+| DATA-06 | #6 | OPEN; In progress | PR [#73](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73) đang OPEN vào `develop` (đã đồng bộ với `origin/develop` `7390ae2`) |
+| DATA-07 | #7 | OPEN; Todo | PR [#76](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/76) đã MERGED vào `develop` (`7390ae2`) |
 | ENV-01 | #63 | OPEN; Ready | User xác nhận `@TruyenThanhhhh` đã thiết lập xong (`notebooks/environment_setup.py` có trên `main`); không làm lại, chỉ đối chiếu log runtime với owner |
 | ENV-02 | #64 | OPEN; Ready | TV01 (`@nguyenthuylinh05`); docs có nhưng chưa có log xác minh storage/runtime đầy đủ |
 | ENV-03 | #65 | OPEN; Ready | ALL; chờ bảng/log preflight thực tế của đủ bốn thành viên để xác nhận Done |
@@ -82,13 +81,13 @@ Không tự đổi owner/priority/deadline/state để khớp diễn giải củ
 6. Commit riêng25 file thành92e435e (`feat: DATA-01 add PNG acquisition and team Gitflow`), push `feature/data-pipeline`; PR#66 vào `main` đã CI SUCCESS và đã được `rishimataro` merge thành `a4b3afe` trên `origin/main` lúc `13:45:59+07:00` ngày 12/12/2026.
 7. Tạo và push `origin/develop` từ `origin/main` (`a4b3afe`), hoàn tất DATA-02 thành commit `8cb18bd` trên `feature/data-02-label-mapping` và mở PR [#67](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/67) vào `develop` (`Refs #2`, MERGED).
 8. Hoàn tất DATA-03 (`8676363`, PR [#69](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/69) MERGED vào `develop` `08b3159` & PR #70 lên `main` `f617185`).
-9. Hoàn tất DATA-04 (`4c56b8b`, PR [#71](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/71) OPEN vào `develop`), đồng bộ với `origin/develop`.
-10. Hoàn tất DATA-05 (`d2bfca1`, PR [#72](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/72) MERGED vào `develop` `956b9cc`), sinh `data/manifests/{train.csv,validation.csv,test.csv,split_report.json}` (`11.270 / 2.415 / 2.415`, `0` leakage).
-11. Hoàn tất DATA-06 (`5ba3107`, PR [#73](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73) OPEN vào `develop`).
+9. Hoàn tất DATA-04 (`baedf58`, PR [#71](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/71) MERGED vào `develop` `788c017` & PR #74 lên `main` `87666b2`).
+10. Hoàn tất DATA-05 (`d2bfca1`, PR [#72](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/72) MERGED vào `develop` `956b9cc` & PR #74 lên `main` `87666b2`), sinh `data/manifests/{train.csv,validation.csv,test.csv,split_report.json}` (`11.270 / 2.415 / 2.415`, `0` leakage).
+11. Hoàn tất DATA-06 (`b4cbb54`, PR [#73](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73) OPEN vào `develop`, đã đồng bộ với `origin/develop` `7390ae2`), hotfix PR [#75](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/75) (`92a5abf` lên `main`) và DATA-07 (PR [#76](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/76) MERGED vào `develop` `7390ae2`).
 
 Skeleton vẫn còn:
 
-- `src/data/{dataset,dataloader}.py` (`augmentation.py` đang ở PR #73 chờ merge vào `develop`).
+- `src/data/augmentation.py` đang chờ merge ở PR #73 vào `develop` (DATA-01..07 đã hoàn tất trên PR #73 và `develop`).
 - `src/models/registry.py` chưa factory; bốn builder raise NotImplementedError, blocks/layers chưa triển khai.
 - `src/training/*`, `src/evaluation/*`, `src/inference/predictor.py`, `src/utils/*`: chưa shared pipeline nghiệp vụ.
 - `scripts/{train,evaluate,compare_models,predict}.py`: help có, execution chưa triển khai.
@@ -303,8 +302,8 @@ Việc Gitflow admin còn lại: cấu hình branch protection trên GitHub cho 
 
 ## 12. Hành động tiếp theo từ điểm dừng hiện tại
 
-1. Merge PR #71 (`DATA-04`) vào `develop`, rồi mở release PR merge `develop` (`DATA-04` + `DATA-05`) vào `main`.
-2. Tiếp tục triển khai `DATA-07 (#7)` (`src/data/dataset.py`, `src/data/dataloader.py`, `tests/test_dataset.py`) từ nhánh `develop` đã cập nhật.
+1. Review và merge PR [#73](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73) (`DATA-06` → `develop`), đồng bộ `main` (`92a5abf`) → `develop` để un-conflict PR [#77](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/77) (`develop` → `main`).
+2. Thực hiện `DATA-08 (#8)` sau khi `PR #73` tích hợp vào `develop`.
 
 Lệnh chỉ đọc kiểm tra nhanh trạng thái hiện tại:
 
@@ -368,7 +367,6 @@ Artifact ignored không đi theo Git. Snapshot/coverage/audit report/pr-preserve
 
 ## 15. Checklist bàn giao hiện tại
 
-- Đã hợp nhất thay đổi `origin/develop` (`DATA-05`, PR [#72](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/72) `MERGED`) vào `feature/data-04-preprocessing` (PR [#71](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/71)), sẵn sàng merge vào `develop` và `main`.
-- Đã hoàn tất `DATA-04` (`src/data/preprocessing.py`), `DATA-05` (`src/data/split.py`, `data/manifests/{train.csv,validation.csv,test.csv,split_report.json}`) và `DATA-06` (`src/data/augmentation.py`, PR [#73](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73) `OPEN`).
-- Không tự đóng Issue và không sửa trạng thái Project hay quyền GitHub ngoài phạm vi được giao.
+- Đã đồng bộ `feature/data-06-augmentation` (PR [#73](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73)) với `origin/develop` (`7390ae2`), giữ đầy đủ `DATA-04`, `DATA-05`, `DATA-06`, `DATA-07` và cập nhật trạng thái PR #74/#75/#76/#77.
+- Không tự merge PR #73/#77 khi chưa có yêu cầu/review phù hợp; không tự đóng Issue và không sửa trạng thái Project hay quyền GitHub.
 - Đã chạy kiểm tra sau cùng: `scripts/check_scaffold.py`, `compileall`, `ruff check .`, `ruff format --check`, `pytest --cov=src.data --cov-fail-under=80` và `git diff --check`.

@@ -29,5 +29,6 @@ dataset:
     # Chỉ bật sau EDA và xác nhận vẫn bảo toàn nhãn.
     rotation_degrees: 5
     translate_fraction: [0.05, 0.05]
+    scale_range: [0.95, 1.05]
     horizontal_flip: false
     vertical_flip: false
