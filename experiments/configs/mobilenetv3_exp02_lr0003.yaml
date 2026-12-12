@@ -1,0 +1,13 @@
+experiment:
+  name: exp02_lr0003
+  variant: lr-0p0003
+  description: "MNV-05 LR ablation: Adam lr=0.0003, 30 epochs, no augmentation."
+training:
+  epochs: 30
+  learning_rate: 0.0003
+  optimizer:
+    name: adam
+    weight_decay: 0.0
+dataset:
+  augmentation:
+    enabled: false
