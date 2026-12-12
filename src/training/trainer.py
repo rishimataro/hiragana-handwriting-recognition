@@ -119,6 +119,8 @@ def train_one_epoch(
     *,
     num_classes: int = 46,
     max_batches: int | None = None,
+    progress_fn: Any | None = None,
+    log_interval: int = 100,
 ) -> dict[str, Any]:
     """Run one supervised training epoch and return sample-weighted loss and accuracy."""
     _guard_no_test_split(loader, context="train_one_epoch", allow_test=False)
@@ -131,6 +133,12 @@ def train_one_epoch(
     total_correct = 0
     total_samples = 0
     num_batches = 0
+    try:
+        planned_batches: int | None = len(loader)
+    except TypeError:
+        planned_batches = None
+    if max_batches is not None and planned_batches is not None:
+        planned_batches = min(planned_batches, max_batches)
 
     for batch_idx, batch in enumerate(loader):
         if max_batches is not None and batch_idx >= max_batches:
@@ -160,6 +168,14 @@ def train_one_epoch(
         total_loss += loss_val * batch_size
         total_samples += batch_size
         num_batches += 1
+
+        if progress_fn is not None and (
+            num_batches == 1 or (log_interval > 0 and num_batches % log_interval == 0)
+        ):
+            total_str = str(planned_batches) if planned_batches is not None else "?"
+            progress_fn(
+                f"  batch {num_batches}/{total_str} | running_loss={total_loss / total_samples:.4f}"
+            )
 
     if total_samples == 0:
         raise ValueError("train_one_epoch received zero samples from train_loader")
@@ -382,6 +398,10 @@ def fit(
             }
         )
 
+        run_logger.info(
+            f"Starting run_id={run_id} | model={model_key} | device={device} "
+            f"| epochs={start_epoch}..{total_epochs}"
+        )
         last_completed_epoch = start_epoch - 1
         for epoch in range(start_epoch, total_epochs + 1):
             t0 = time.perf_counter()
@@ -395,6 +415,7 @@ def fit(
                 device,
                 num_classes=num_classes,
                 max_batches=max_batches,
+                progress_fn=run_logger.info if epoch == start_epoch else None,
             )
             val_metrics = validate(
                 model,

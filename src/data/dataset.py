@@ -66,6 +66,7 @@ class DatasetConfig:
     preprocessing: PreprocessingConfig = PreprocessingConfig()
     return_metadata: bool = False
     as_torch: bool | None = None
+    cache_preprocessed: bool = False
 
 
 def validate_dataset_config(config: DatasetConfig) -> DatasetConfig:
@@ -268,6 +269,7 @@ class HiraganaManifestDataset(_DatasetBase):
             (torch_mod is not None) if self.config.as_torch is None else self.config.as_torch
         )
         self._epoch = 0
+        self._rgb_cache: dict[int, tuple[tuple[int, int], bytes]] = {}
         self.manifest_path = Path(manifest_path)
         self.data_root = Path(data_root)
         self.records = load_split_manifest(
@@ -301,11 +303,40 @@ class HiraganaManifestDataset(_DatasetBase):
 
         record = self.records[index]
         try:
-            rgb_image = preprocess_to_rgb_image(record.resolved_path, self.config.preprocessing)
+            cached = self._rgb_cache.get(index) if self.config.cache_preprocessed else None
+            if cached is not None:
+                rgb_image = Image.frombytes("RGB", cached[0], cached[1])
+            else:
+                rgb_image = preprocess_to_rgb_image(record.resolved_path, self.config.preprocessing)
+                if self.config.cache_preprocessed:
+                    self._rgb_cache[index] = (rgb_image.size, rgb_image.tobytes())
             if self.image_transform is not None:
                 rgb_image = self.image_transform(rgb_image)
-            chw = image_to_chw_floats(rgb_image, self.config.preprocessing)
-            _ensure_finite_chw(chw, sample_id=record.sample_id, image_path=record.image_path)
+            if self._use_torch:
+                torch_mod = _optional_torch()
+                if torch_mod is None:  # pragma: no cover - guarded in __init__
+                    raise RuntimeError("PyTorch became unavailable during dataset indexing")
+                prep = self.config.preprocessing
+                w_img, h_img = rgb_image.size
+                raw = torch_mod.frombuffer(
+                    bytearray(rgb_image.tobytes()),
+                    dtype=torch_mod.uint8,
+                ).reshape(h_img, w_img, prep.input_channels)
+                tensor = raw.permute(2, 0, 1).to(dtype=torch_mod.float32).div_(255.0)
+                mean_t = torch_mod.tensor(prep.mean, dtype=torch_mod.float32).view(-1, 1, 1)
+                std_t = torch_mod.tensor(prep.std, dtype=torch_mod.float32).view(-1, 1, 1)
+                image_out: Any = (tensor - mean_t) / std_t
+                if not bool(torch_mod.isfinite(image_out).all().item()):
+                    raise ValueError(
+                        f"Non-finite pixel value produced for sample_id={record.sample_id!r}, "
+                        f"image_path={record.image_path!r}"
+                    )
+                label_out: Any = torch_mod.tensor(record.label, dtype=torch_mod.long)
+            else:
+                chw = image_to_chw_floats(rgb_image, self.config.preprocessing)
+                _ensure_finite_chw(chw, sample_id=record.sample_id, image_path=record.image_path)
+                image_out = chw
+                label_out = record.label
         except FileNotFoundError as exc:
             raise FileNotFoundError(
                 f"Missing image file for sample_id={record.sample_id!r}, "
@@ -317,15 +348,6 @@ class HiraganaManifestDataset(_DatasetBase):
                 f"Corrupt or invalid image for sample_id={record.sample_id!r}, "
                 f"split={self.split!r}, index={index}, image_path={record.image_path!r}: {exc}"
             ) from exc
-
-        image_out: Any = chw
-        label_out: Any = record.label
-        if self._use_torch:
-            torch_mod = _optional_torch()
-            if torch_mod is None:  # pragma: no cover - guarded in __init__
-                raise RuntimeError("PyTorch became unavailable during dataset indexing")
-            image_out = torch_mod.tensor(chw, dtype=torch_mod.float32)
-            label_out = torch_mod.tensor(record.label, dtype=torch_mod.long)
 
         if not self.config.return_metadata:
             return image_out, label_out

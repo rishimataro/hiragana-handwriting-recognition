@@ -94,6 +94,7 @@ def _build_train_val_loaders(
     *,
     data_root: str | Path | None = None,
     label_mapping: str | Path | None = None,
+    cache_preprocessed: bool = True,
 ) -> tuple[Any, Any]:
     dataset_cfg = resolved_cfg.get("dataset")
     if not isinstance(dataset_cfg, Mapping):
@@ -140,6 +141,7 @@ def _build_train_val_loaders(
             num_classes=num_classes,
             preprocessing=prep_cfg,
             as_torch=True,
+            cache_preprocessed=cache_preprocessed,
         ),
         label_mapping=label_mapping,
         image_transform=train_transform,
@@ -153,6 +155,7 @@ def _build_train_val_loaders(
             num_classes=num_classes,
             preprocessing=prep_cfg,
             as_torch=True,
+            cache_preprocessed=cache_preprocessed,
         ),
         label_mapping=label_mapping,
         image_transform=None,
@@ -176,6 +179,7 @@ def run_training(
     variant: str = "baseline",
     resume_from: str | Path | None = None,
     max_batches: int | None = None,
+    cache_preprocessed: bool = True,
     model_builder: Callable[..., Any] | None = None,
     label_mapping: str | Path | None = "__default__",
 ) -> dict[str, Any]:
@@ -216,6 +220,7 @@ def run_training(
         resolved,
         data_root=data_root,
         label_mapping=resolved_mapping,
+        cache_preprocessed=cache_preprocessed,
     )
     builder = model_builder if model_builder is not None else resolve_model_builder(model_name)
     model = builder(num_classes=int(resolved["data_contract"]["num_classes"]))
@@ -260,6 +265,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--max-batches", type=int, default=None, help="Limit batches per epoch for smoke tests"
     )
     parser.add_argument(
+        "--no-cache-preprocessed",
+        action="store_true",
+        help="Disable in-memory caching of preprocessed 64x64 RGB images across epochs",
+    )
+    parser.add_argument(
         "--override",
         action="append",
         default=[],
@@ -270,6 +280,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run training CLI and return 0 on success or non-zero exit code on validation/runtime error."""
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)
     parser = build_arg_parser()
     args = parser.parse_args(argv)
 
@@ -302,6 +314,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             variant=args.variant,
             resume_from=args.resume,
             max_batches=args.max_batches,
+            cache_preprocessed=not args.no_cache_preprocessed,
         )
     except (FileNotFoundError, ValueError, RuntimeError, NotImplementedError) as exc:
         print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)

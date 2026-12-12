@@ -6,6 +6,7 @@ import csv
 import json
 import logging
 import re
+import sys
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
@@ -154,15 +155,24 @@ class RunLogger:
             formatter = logging.Formatter("%(asctime)s | %(levelname)s | %(message)s")
             file_handler = logging.FileHandler(self.log_file, encoding="utf-8")
             file_handler.setFormatter(formatter)
+            stream_handler = logging.StreamHandler(sys.stdout)
+            stream_handler.setFormatter(formatter)
             self.logger.addHandler(file_handler)
+            self.logger.addHandler(stream_handler)
+
+    def _flush_handlers(self) -> None:
+        for handler in self.logger.handlers:
+            handler.flush()
 
     def info(self, message: str) -> None:
-        """Log an informational message to the run log file."""
+        """Log an informational message to the run log file and stdout."""
         self.logger.info(message)
+        self._flush_handlers()
 
     def error(self, message: str) -> None:
-        """Log an error message to the run log file."""
+        """Log an error message to the run log file and stdout."""
         self.logger.error(message)
+        self._flush_handlers()
 
     def write_metadata(self, metadata: Mapping[str, Any]) -> Path:
         """Persist run provenance metadata to run_metadata.json."""
