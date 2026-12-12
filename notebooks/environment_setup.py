@@ -447,7 +447,7 @@ def mount_drive_and_prepare_data(
     )
 
     for key, path in paths.items():
-        if key != "repo_dir" and not key.endswith("_zip"):
+        if key not in {"repo_dir", "drive_clean"} and not key.endswith("_zip"):
             path.mkdir(parents=True, exist_ok=True)
 
     etl7_target_dir = paths["local_etl7_dir"]

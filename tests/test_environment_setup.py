@@ -56,6 +56,7 @@ def test_mount_drive_and_prepare_data_extracts_from_team_archive_to_drive(tmp_pa
 
     raw_dir = info["paths"]["local_etl7_dir"]
     assert raw_dir == drive_root / "data/raw"
+    assert not info["paths"]["drive_clean"].exists()
     assert (raw_dir / "0xb1/000001.png").is_file()
     assert (raw_dir / "0xb2/000002.png").is_file()
     assert info["num_class_dirs"] == 2
