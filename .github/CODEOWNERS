@@ -1,0 +1,64 @@
+# Reviewer routing for the approved four-member assignment.
+# This file grants no permissions and does not change issue assignees.
+# GitHub reads CODEOWNERS from the PR base branch after this file is merged there.
+# Keep one approval from a different author; do not require sole-owner approval yet.
+
+* @nguyenthuylinh05 @Mintori09 @TruyenThanhhhh @rishimataro
+
+# TV04: data and MobileNetV3-Small
+/src/data/ @rishimataro
+/scripts/prepare_dataset.py @rishimataro
+/configs/dataset.yaml @rishimataro
+/data/README.md @rishimataro
+/tests/test_dataset.py @rishimataro
+/tests/test_etl_parser.py @rishimataro
+/tests/test_prepare_dataset.py @rishimataro
+/tests/test_preprocessing.py @rishimataro
+/notebooks/01_dataset_eda.ipynb @rishimataro
+/notebooks/02_preprocessing.ipynb @rishimataro
+/src/models/mobilenetv3/ @rishimataro
+/configs/models/mobilenetv3_small.yaml @rishimataro
+/notebooks/models/06_mobilenetv3.ipynb @rishimataro
+/docs/research/mobilenetv3.md @rishimataro
+
+# TV02: shared training and VGG-16
+/src/training/ @Mintori09
+/src/utils/config.py @Mintori09
+/src/utils/seed.py @Mintori09
+/scripts/train.py @Mintori09
+/tests/test_training.py @Mintori09
+/tests/test_checkpoint.py @Mintori09
+/src/models/vgg16/ @Mintori09
+/configs/models/vgg16.yaml @Mintori09
+/notebooks/models/04_vgg16.ipynb @Mintori09
+/docs/research/vgg16.md @Mintori09
+
+# TV03: evaluation, DenseNet-121 and ENV-01
+/src/evaluation/ @TruyenThanhhhh
+/scripts/evaluate.py @TruyenThanhhhh
+/scripts/compare_models.py @TruyenThanhhhh
+/notebooks/07_model_comparison.ipynb @TruyenThanhhhh
+/src/models/densenet121/ @TruyenThanhhhh
+/configs/models/densenet121.yaml @TruyenThanhhhh
+/notebooks/models/05_densenet121.ipynb @TruyenThanhhhh
+/docs/research/densenet121.md @TruyenThanhhhh
+/requirements*.txt @TruyenThanhhhh
+/scripts/check_environment.py @TruyenThanhhhh
+/docs/environment.md @TruyenThanhhhh
+
+# TV01: registry, inference/demo, ResNet-18 and ENV-02
+/src/models/registry.py @nguyenthuylinh05
+/src/inference/ @nguyenthuylinh05
+/scripts/predict.py @nguyenthuylinh05
+/tests/test_inference.py @nguyenthuylinh05
+/demo/ @nguyenthuylinh05
+/notebooks/08_inference_demo.ipynb @nguyenthuylinh05
+/src/models/resnet18/ @nguyenthuylinh05
+/configs/models/resnet18.yaml @nguyenthuylinh05
+/notebooks/models/03_resnet18.ipynb @nguyenthuylinh05
+/docs/research/resnet18.md @nguyenthuylinh05
+
+# Shared environment code spans ENV-01 and ENV-02; shared config spans all consumers.
+/notebooks/environment_setup.py @TruyenThanhhhh @nguyenthuylinh05
+/pyproject.toml @TruyenThanhhhh @Mintori09
+/configs/base.yaml @nguyenthuylinh05 @Mintori09 @TruyenThanhhhh @rishimataro

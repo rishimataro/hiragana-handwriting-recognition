@@ -2,23 +2,63 @@
 
 ## Trạng thái
 
-Notebook hiện là khung markdown TODO hợp lệ, chưa có code training. Liên kết Colab trong [README](../README.md) trỏ GitHub `main` và chỉ hoạt động sau khi push notebook. Không có output hoặc checkpoint thực nghiệm.
+Nhóm đã đưa setup dùng chung vào `notebooks/environment_setup.py`; một số model notebook gọi module này, phần model/training vẫn chưa triển khai. Liên kết Colab trong [README](../README.md) mở bản trên `main`; để phát triển phải chọn branch task, không lưu thẳng về main. Không có checkpoint hoặc kết quả huấn luyện đã được nghiệm thu trong scaffold.
+
+Gitflow và task/handoff theo [GIT_WORKFLOW.md](GIT_WORKFLOW.md), [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md). Mỗi runtime có môi trường riêng; cài thư viện trong notebook khác không tự cài cho runtime hiện tại.
 
 ## Thiết lập runtime
 
-1. Mở notebook setup, chọn runtime GPU bằng giao diện Colab khi tới giai đoạn huấn luyện.
-2. Clone repository bằng URL công khai nếu phù hợp, không dán token vào notebook:
+1. Chọn runtime CPU/GPU phù hợp bằng giao diện Colab; chuẩn bị môi trường theo ENV-01, không giả định GPU luôn sẵn.
+2. Sau khi admin tạo develop, clone đúng branch nguồn vào thư mục runtime mới, không dán token vào notebook. Ví dụ tạo branch cho task MNV-02:
 
 ```python
-!git clone https://github.com/rishimataro/hiragana-handwriting-recognition.git
-%cd /content/hiragana-handwriting-recognition
+!git clone --branch develop https://github.com/rishimataro/hiragana-handwriting-recognition.git /content/hiragana-work
+%cd /content/hiragana-work
+!git switch -c feature/mnv-02-config
 ```
+
+Branch MNV-02 ở trên là ví dụ của TV04, không phải branch đã tạo. Nếu branch task đã có trên remote, clone `--branch feature/mnv-02-config` và bỏ lệnh `switch -c`. Nếu develop chưa được tạo, theo hướng dẫn chuyển đổi trong Gitflow; không tự đổi base hoặc tạo lại repo. Nếu thư mục runtime đích đã tồn tại, kiểm tra trạng thái/commit và dùng checkout mới nếu cần; không xóa checkout có việc chưa lưu.
 
 3. Kiểm tra Python, `torch.__version__`, `torchvision.__version__`, CUDA/GPU sẵn có. Không mặc định Colab luôn có GPU hoặc cặp phiên bản mong muốn. Nếu repository private, dùng cơ chế xác thực được quản lý và không lưu credential vào output.
 4. Xác nhận cặp torch/torchvision qua [hướng dẫn PyTorch](https://pytorch.org/get-started/locally/) và [bảng tương thích Torchvision](https://github.com/pytorch/vision#installation). Sau đó cài dependencies cần thiết vào runtime; tránh thay torch đang hoạt động chỉ vì yêu cầu unpinned.
 5. Ghi environment thực tế và commit SHA vào run metadata. Từ notebook trong `notebooks/models/` vẫn chuyển working directory về repository root trước khi import `src` hoặc chạy `python -m scripts...`.
 
 `requirements.txt`/`requirements-dev.txt` chưa khóa phiên bản; cặp CPU Windows và CUDA Colab có thể khác. Sau khi xác nhận môi trường, lưu danh sách phiên bản riêng cho mỗi nền tảng trong deliverable run; không tuyên bố compatibility đã được kiểm thử khi chưa làm.
+
+## Dùng setup chung trên feature branch
+
+Module hiện tại có `setup_repo_and_packages()` gọi `git pull origin main` trên checkout đã tồn tại; `setup_environment()` còn có thể cài package, mount Drive và tải dataset mặc định. Không gọi các hàm điều phối đó trên feature checkout đang chỉnh sửa hoặc run đã khóa commit, vì có thể thay đổi nguồn ngoài ý muốn.
+
+Sau khi đã chọn checkout đúng branch và thiết lập dependencies bằng quy trình ENV-01, có thể gọi riêng các bước kiểm tra/seed không pull Git hoặc tải dữ liệu:
+
+```python
+from notebooks.environment_setup import check_hardware, seed_everything
+
+hardware = check_hardware()
+seed_everything(42)
+```
+
+Import từ repository root `/content/hiragana-work`. Không tải lại module setup từ `raw.../main` khi muốn kiểm chứng phiên bản code trên feature/commit khác; dùng file của chính checkout đang chạy. Nếu cần thay đổi bootstrap để hỗ trợ Gitflow, phối hợp owner ENV-01/02 qua PR, không tự sửa trong notebook mỗi người.
+
+## Lưu code và notebook
+
+- File `.py` sửa trong checkout: stage đúng file task, kiểm tra diff, commit/push feature theo quyền được giao, mở PR vào develop.
+- Notebook đang mở trong giao diện Colab không tự thuộc checkout vừa clone. Dùng Save a copy in GitHub và chọn đúng repository, feature branch, đường dẫn `notebooks/...`; hoặc tải `.ipynb` về rồi đặt đúng đường dẫn trong checkout trước khi stage.
+- Kiểm tra diff và outputs trước PR; không để token, dữ liệu hạn chế phân phối hoặc logs/results giả trong notebook.
+- Tránh vừa Save to GitHub vừa sửa cùng notebook qua Git CLI trong một thời điểm. Sau khi lưu từ giao diện, checkout local có thể cũ hơn remote; fetch/đối chiếu rồi cập nhật khi sạch, không force push.
+
+## Khóa commit cho một run
+
+Run chính thức dùng commit đã thống nhất, working tree sạch và config/mapping/split đúng version. Sau khi chọn đúng commit trên checkout dành riêng cho run, có thể tách khỏi branch để tránh cập nhật nhầm:
+
+```python
+!git status --short
+# Chỉ tiếp tục nếu không còn thay đổi chưa commit:
+!git switch --detach
+!git rev-parse HEAD
+```
+
+Ghi SHA in ra vào metadata của run. Không pull, checkout hoặc sửa source trong lúc training; muốn thử code mới thì dừng/chốt run cũ hoặc dùng checkout/runtime khác. Không tạo kết quả chính thức từ commit scaffold chưa có pipeline; đây là quy trình cho khi tính năng tương ứng đã được triển khai.
 
 ## Google Drive và đường dẫn
 

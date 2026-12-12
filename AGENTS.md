@@ -2,7 +2,7 @@
 
 ## Đọc trước khi làm việc
 
-Đọc `README.md`, `HANDOFF.md`, `docs/PROJECT_SPECIFICATION.md`, `docs/ARCHITECTURE.md`, `docs/DATASET_SPECIFICATION.md`, `docs/EXPERIMENT_PROTOCOL.md`, `docs/BACKLOG.md`, `CONTRIBUTING.md` và tài liệu research tương ứng. Kiểm tra Git status và file hiện có; giữ nguyên thay đổi ngoài phạm vi. Không tự commit, push, download dataset lớn hoặc bắt đầu training khi chưa có yêu cầu.
+Đọc `README.md`, `HANDOFF.md`, `docs/GIT_WORKFLOW.md`, `docs/TEAM_WORKFLOW.md`, `docs/PROJECT_SPECIFICATION.md`, `docs/ARCHITECTURE.md`, `docs/DATASET_SPECIFICATION.md`, `docs/EXPERIMENT_PROTOCOL.md`, `docs/BACKLOG.md`, `CONTRIBUTING.md` và tài liệu research tương ứng. Kiểm tra Git status và file hiện có; giữ nguyên thay đổi ngoài phạm vi. Không tự commit, push, download dataset lớn hoặc bắt đầu training khi chưa có yêu cầu.
 
 ## Tổng quan và kiến trúc
 
@@ -36,7 +36,9 @@ Không dùng test set để tuning, early stopping, chọn checkpoint hoặc ch�
 
 TV01 sở hữu ResNet-18; TV02 VGG-16; TV03 DenseNet-121; TV04 MobileNetV3-Small. Không tự ý chỉnh module thành viên khác. Với shared module hoặc contract, xác nhận owner qua issue/task và phối hợp review. Cập nhật `docs/ARCHITECTURE.md`, dataset/protocol docs và decision khi thay kiến trúc. Không tạo thêm tài liệu trùng lặp khi vị trí hiện có phù hợp.
 
-Theo feature branch và conventional commits trong `CONTRIBUTING.md`; kiểm tra diff trước mọi commit/push. Không tự tạo tất cả branch dự kiến. Không sửa/xóa file đang có khi chưa hiểu mục đích.
+Theo `docs/GIT_WORKFLOW.md`: feature task → develop → main, một task chính mỗi branch, conventional commit có Task ID. Không code trực tiếp trên main/develop; không force push branch chung, không dùng `git add .` khi workspace có thay đổi khác. Giữ nguyên staged/unstaged/untracked của người dùng. PR vào develop dùng `Refs #N`, review khác author và CI phù hợp; không tự đóng issue/Done nếu chưa đủ AC. Không tự tạo tất cả branch, develop remote, rules hoặc sửa quyền nếu hành động đó chưa được giao rõ. Không sửa/xóa file đang có khi chưa hiểu mục đích.
+
+Shared ownership theo issue đã duyệt trong `docs/TEAM_WORKFLOW.md`: data TV04, training TV02, evaluation TV03, integration/inference TV01; ENV-01 TV03, ENV-02 TV01, ENV-03 ALL. CODEOWNERS chỉ route review. Project hiện dùng Ready/In progress/In review/Done, không tự thêm trạng thái hoặc thay deadline. Colab phải dùng checkout/commit rõ; không chạy bootstrap có pull main trên feature checkout đang sửa.
 
 ## Kiểm thử và báo cáo
 

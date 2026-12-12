@@ -1,5 +1,25 @@
 # Bàn giao khởi tạo repository
 
+## Cập nhật quy trình Gitflow và nhóm ngày 12/12/2026
+
+Đã xây dựng [GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md), cập nhật [TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md), CONTRIBUTING, COLAB_GUIDE, README/AGENTS, PR template và `.github/CODEOWNERS`. Luồng chuẩn feature task → develop → main; Project Ready → In progress → In review → Done. Shared ownership đã theo issue pack, ENV-01 thuộc TruyenThanhhhh.
+
+Tại thời điểm thiết kế Gitflow, remote chỉ có main, chưa protected, Project có các trạng thái như trên; chưa tạo develop, thay settings hoặc thay 65 issue. Người dùng sau đó đã yêu cầu commit/push/tạo PR: PR bootstrap DATA-01 + Gitflow sẽ vào main vì develop chưa tồn tại, cần CI/review và không tự merge. Sau merge, admin tạo develop từ main đã có workflow rồi áp dụng rules trong Gitflow. CODEOWNERS chỉ được GitHub dùng sau khi có trên base branch; PR vào develop không dựa auto-close bằng Closes.
+
+DATA-01 và tài liệu staged từ trước được giữ nguyên. Khi commit sau này phải tách đúng file/hunk giữa DATA-01, import report và workflow; không stage toàn workspace. Tài liệu Colab đã chỉ rõ hạn chế bootstrap hiện pull main và cách dùng checkout/commit cùng hàm check/seed riêng, chưa sửa implementation setup của owner khác.
+
+Trong lúc kiểm tra cuối, `docs/HIRAGANA_GITHUB_ISSUE_PACK_v1.0/` không còn trong working tree nhưng các file vẫn nằm trong index với trạng thái `AD` (staged add + unstaged delete). Đây là thay đổi ngoài phạm vi Gitflow; phiên này không xóa, restore hoặc unstage issue pack. Cần xác định ý định giữ/xóa trước khi chuẩn bị commit, không dùng `git add .` để vô tình stage cả phần này. Integrity check chỉ kiểm tra các file hiện tồn tại trên working tree, không chứng minh bản staged tương ứng đã đồng bộ.
+
+## Cập nhật DATA-01 ngày 12/12/2026
+
+Đã kéo `main` tới `28a8d7e` và thực hiện DATA-01 trên branch `feature/data-pipeline`. Dùng bộ PNG do người dùng cung cấp trong `data/raw`, không tải lại hoặc chạy bootstrap môi trường. Reader/CLI acquisition đã có implementation; không còn là skeleton đối với riêng nguồn PNG này. Các module model/training/evaluation/inference vẫn chưa triển khai.
+
+Kết quả: 16.800/16.800 PNG hợp lệ, 48 mã nguồn × 350 ảnh, 0 lỗi decode, giữ nguyên pixels 64×63 grayscale và raw checksums. Output local tại `data/processed/etl7_png_snapshot_v1/`, có manifest/provenance/errors/preview/verification và được ignore. Tên folder là mã nhãn theo xác nhận người dùng; chưa tạo training class mapping hoặc writer IDs.
+
+30 test thực pass, 6 suite cũ skip; coverage ba module mới 95,36%, Ruff/format và integrity checks đạt. Không sửa setup của TruyenThanhhhh, không huấn luyện, không commit/push hoặc đóng issue. Các file staged từ trước phiên giữ nguyên.
+
+Đọc [DATA_ACQUISITION.md](docs/DATA_ACQUISITION.md) và [DATA01_IMPLEMENTATION_REPORT.md](docs/DATA01_IMPLEMENTATION_REPORT.md) trước khi tiếp tục. Việc tiếp theo là DATA-02: xác minh mapping và quyết định 46 lớp từ 48 mã nguồn, kiểm tra chất lượng/trùng ảnh. Converter, writer metadata và tài liệu nguồn/điều kiện sử dụng còn cần bổ sung; không fabricate. Các mục khởi tạo dưới đây là **snapshot lịch sử trước cập nhật này**, không phải trạng thái implementation mới nhất.
+
 Ngày: 2026-12-12, timezone Asia/Saigon. Phạm vi: Project Initialization và Repository Scaffolding.
 
 ## Mục tiêu và trạng thái

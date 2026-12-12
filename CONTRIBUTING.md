@@ -4,22 +4,39 @@
 
 ## Git và Pull Request
 
-`main` dành cho mốc ổn định; `develop` dành cho tích hợp. Nhóm cần xác nhận quy ước này; chỉ `main` hiện đã được kiểm tra trong phiên khởi tạo. Các branch dự kiến:
+Áp dụng Gitflow rút gọn: **feature/task → develop → main**. `main` giữ mốc ổn định, `develop` tích hợp. Một task chính cho mỗi feature branch, tên chữ thường có Task ID:
 
 ```text
-feature/dataset-pipeline
-feature/training-engine
-feature/evaluation-engine
-feature/resnet18
-feature/vgg16
-feature/densenet121
-feature/mobilenetv3
-feature/inference-demo
+feature/data-02-label-mapping
+feature/train-01-loop
+feature/res-01-architecture
+feature/vgg-01-architecture
+feature/den-01-architecture
+feature/mnv-01-architecture
+feature/int-02-inference
 ```
 
-Không tự tạo/push toàn bộ branch. Khi bắt đầu task, đồng bộ branch gốc đã thống nhất rồi tạo feature branch có phạm vi rõ. Commit theo `<type>: <description>` với `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf`, `ci`.
+Commit theo `<type>: <task-id> <description>` với `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf`, `ci`; ví dụ `feat: DATA-02 add verified label mapping`. Không tạo sẵn toàn bộ branch hoặc đổi branch gợi ý trong issue pack chỉ để đồng bộ tên. Branch rộng đang có được giữ tới khi task hiện tại tích hợp.
 
-PR vào `develop` sau khi nhóm thiết lập branch đó. Ghi vấn đề, thay đổi, contract bị ảnh hưởng, cách kiểm tra và kết quả thực tế; liên kết issue/backlog. Cần ít nhất một reviewer, chủ module tham gia khi sửa shared contract. Không tự merge; xử lý nhận xét, kiểm tra diff và CI trước khi tích hợp. Không commit/push tự động khi chưa được giao việc đó.
+PR task vào `develop`, tối thiểu một approval từ người khác author, CI đạt và thảo luận được giải quyết. Dùng `Refs #N`, không dựa vào auto-close issue khi merge vào develop. Squash feature PR; PR develop → main dùng merge commit sau kiểm thử mốc. Author không tự approve; người có quyền merge sau review theo quy trình nhóm.
+
+Hiện remote mới có `main`, chưa tạo develop hoặc bật protection. Đọc phần chuyển đổi/admin trong [GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md) trước khi chạy lệnh; tài liệu/CODEOWNERS local chưa tự áp dụng settings GitHub. Không tự commit/push hoặc sửa quyền khi chưa được giao hành động đó.
+
+## Bắt đầu nhanh
+
+Sau khi admin tạo `origin/develop`, working tree phải sạch:
+
+```powershell
+git status --short --branch
+git fetch origin
+git switch develop
+git pull --ff-only origin develop
+git switch -c feature/data-02-label-mapping
+```
+
+Lần đầu chưa có local develop, thay `git switch develop` bằng `git switch --track origin/develop`. Stage đúng đường dẫn/hunk của task, đọc cả staged/unstaged diff; không dùng `git add .` nếu có thay đổi khác trong workspace. Hướng dẫn push, cập nhật branch, conflict, hotfix và release nằm trong [Gitflow](docs/GIT_WORKFLOW.md).
+
+Nhận task và cập nhật Project theo **Ready → In progress → In review → Done** trong [TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md). Không đổi owner/priority/deadline hoặc đóng task chưa được nghiệm thu.
 
 ## Quy ước Python và kiểm thử
 
@@ -30,20 +47,29 @@ Triển khai chức năng theo RED → GREEN → refactor; test phải phát hi�
 ```powershell
 python -m pytest
 python -m ruff check .
-python -m ruff format --check .
+python scripts/check_scaffold.py
+git diff --check
+# Format check theo file của PR, ví dụ DATA-01:
+python -m ruff format --check src/data/etl_parser.py src/data/acquisition.py scripts/prepare_dataset.py
 ```
 
 Chỉ chạy lệnh khi công cụ có sẵn trong môi trường dự án; ghi rõ kiểm tra bị thiếu. Không cài package toàn cục. Trước commit kiểm tra syntax/config/notebook, secret, file lớn và `git diff --check`; chỉ audit dependencies khi môi trường phù hợp đã được thiết lập, không tuyên bố audit đã chạy nếu chưa có công cụ.
 
+CI hiện chạy CPU/fixture checks và coverage data bằng `python -m pytest --cov=src.data --cov-report=term-missing --cov-fail-under=80`. Với module mới, bổ sung test và mở rộng phạm vi coverage phù hợp; không coi mức data coverage là coverage toàn bộ training/model. Ruff format nên chạy theo các file thay đổi để tránh trộn reformat ngoài task vào PR.
+
 ## Sở hữu module dùng chung
 
-TV01–TV04 sở hữu thư mục model, config, notebook và research của mình. Không tự ý sửa module thành viên khác. Shared data/training/evaluation/inference/config cần owner được nhóm xác nhận, issue mô tả thay đổi giao diện và review bởi các bên bị ảnh hưởng. Cập nhật docs và test cùng PR; không tạo dataset split hay label mapping riêng trong notebook.
+TV01 `nguyenthuylinh05`: ResNet-18/integration/inference/ENV-02. TV02 `Mintori09`: VGG-16/training. TV03 `TruyenThanhhhh`: DenseNet-121/evaluation/ENV-01. TV04 `rishimataro`: MobileNetV3/data. Task ALL giữ đủ bốn thành viên. Chi tiết và reviewer dự phòng trong [TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md).
+
+Không tự ý sửa module thành viên khác. Shared API cần mô tả thay đổi và review các bên bị ảnh hưởng; CODEOWNERS chỉ giúp tìm owner, không cấp quyền hoặc thay thế review khác author. Cập nhật docs và test cùng PR; không tạo split/mapping riêng trong notebook.
 
 ## Thực nghiệm và bàn giao
 
 Tên run: `<model>_<dataset-version>_<variant>_s<seed>_<YYYYMMDD-HHMM>`; ví dụ tên minh họa `resnet18_etl-v1_baseline_s42_20261212-0900`, không phải run đã thực hiện. Không dùng `pending-etl-subset` cho kết quả chính thức. Ghi timezone của timestamp. Đặt cấu hình nhỏ trong `experiments/configs/`, output tại `artifacts/` hoặc Drive; không đưa ảnh hạn chế phân phối vào metadata.
 
 Bàn giao run gồm config resolved, commit SHA, dependency/device info, dataset/mapping/split hash, seed, lịch sử train/validation, checkpoint best/last, tiêu chí chọn best, metrics/figures và đường dẫn lưu được cấp quyền đúng. Test set chỉ mở theo protocol đã chốt; không dùng để chọn mô hình, epoch hoặc preprocessing. Không commit weights hoặc checkpoint.
+
+Lặp run cùng phút thêm suffix `-r02`, `-r03`, không ghi đè artifact cũ. Colab dùng checkout/commit rõ ràng; không pull hoặc đổi branch khi run đang chạy. Module setup hiện có pull main nên không gọi trên feature checkout có sửa đổi; theo [COLAB_GUIDE.md](docs/COLAB_GUIDE.md).
 
 ## Definition of Done
 
@@ -52,3 +78,4 @@ Bàn giao run gồm config resolved, commit SHA, dependency/device info, dataset
 - Data/model contract nhất quán; không leakage, pretrained weights hoặc fake metrics.
 - Không secrets, dataset hạn chế phân phối, file lớn hay notebook output nhạy cảm trong diff.
 - Tài liệu, config, ownership và hướng dẫn tái lập được cập nhật; reviewer đã chấp thuận.
+- Đã merge đúng branch và smoke tích hợp phù hợp; issue/Project chỉ Done sau khi AC được xác minh, không tự đóng do đã có PR một phần.
