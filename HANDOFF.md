@@ -1,372 +1,230 @@
 # HANDOFF — Bàn giao dự án Hiragana Handwriting Recognition
 
-Cập nhật ngày 12/12/2026 (~16:26 UTC+7, Asia/Saigon); PR [#73](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73) (`DATA-06`), PR [#76](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/76) (`DATA-07`), PR [#78](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/78) và PR [#77](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/77) (`develop` → `main`) đều đã MERGED; đã hoàn tất triển khai và kiểm chứng `DATA-08 (#8)` trên nhánh `feature/data-08-release-v1`.
+Cập nhật ngày 12/12/2026 (~21:33 UTC+7, Asia/Saigon) sau khi tạo PR #91 (`feature/training-pipeline` `d04afc3` → `develop`) và tách nhánh `feature/mnv-01-architecture` (từ `develop` `d38fae6`, đồng bộ với `main` `09a1383`).
 Workspace: `E:/SEM7/03_HOCMAY/hiragana-handwriting-recognition`.
-File: `HANDOFF.md` ở repository root. Bản này ghi điểm dừng chính xác sau khi đóng băng Shared Dataset V1 (`DATA-08`).
+Bản `HANDOFF.md` này phản ánh điểm dừng sau khi hoàn tất code & pure-Python unit tests cho chuỗi `TRAIN-01..06` (#9–#14, PR #91) và kiến trúc `MNV-01` (#40, `feature/mnv-01-architecture`); các test PyTorch thật đã viết sẵn và đang chờ kiểm chứng trên Colab GPU / môi trường có `torch`.
 
-## 1. Đọc ngay: điểm dừng chính xác
+> **Độ tin cậy thông tin:** **Xác minh** = đọc trực tiếp file/code/Git/GitHub hoặc chạy lệnh ở phiên hiện tại; **Lịch sử** = ghi nhận có bằng chứng ở phiên trước; **Đề xuất/chờ** = chưa chốt hoặc còn thiếu xác nhận thực tế.
 
-- **Gitflow & Branch hiện tại:**
-  - `origin/main` và local `main`: `7c15af0` (PR #74, #75, #77 đã MERGED).
-  - `origin/develop` và local `develop`: `88fe929` (PR #67..#73, #76, #78 đã MERGED; đủ `DATA-01..07` và `ENV-01`).
-  - **Branch đang mở:** `feature/data-08-release-v1` (tách trực tiếp từ `develop` `88fe929`). Toàn bộ thay đổi DATA-08 hiện ở working tree, **chưa commit/push**.
-- **DATA-08 #8 (đã đóng băng Dataset V1, checksums, integration tests & xác minh 16.100 PNG):**
-  - Đã cập nhật `configs/dataset.yaml` (`version: etl7-hiragana46-clean-v1`, `subset: etl7-hiragana46`, `directory: data/processed/etl7_hiragana46_clean_v1`, `release_metadata: data/manifests/dataset_v1_release.json`, `polarity: bright_foreground`), thêm `src/data/release_validation.py` và xuất `data/manifests/dataset_v1_release.json`.
-  - Kiểm chứng thực tế `python -m src.data.release_validation --verify-all-images`: decode sạch `16.100/16.100` PNG qua cả 3 split (`11.270 / 2.415 / 2.415`), `0` trùng lặp `sample_id`/`source_record_id`, đủ `46/46` lớp và batch `[32, 3, 64, 64]` không NaN. Chi tiết tại [DATA08_SHARED_DATASET_V1_REPORT.md](docs/DATA08_SHARED_DATASET_V1_REPORT.md).
-- **Task tiếp theo của `rishimataro`:** Commit/push `feature/data-08-release-v1` mở PR vào `develop` (`Refs #8`), thu thập xác nhận truy cập của TV01–TV03, rồi chuyển sang các task MobileNetV3-Small (`MNV-01..07`) / phối hợp `TRAIN`/`EVAL`.
+---
 
-Độ tin cậy: **Xác minh** = đã đọc code/files/Git/GitHub hoặc chạy lệnh; **Lịch sử** = bằng chứng phiên trước ghi rõ; **Người dùng xác nhận** không đồng nghĩa nghiệm thu tự động; **Đề xuất/chờ** không được coi là quyết định đã khóa.
+## 1. Tổng quan dự án
 
-## 2. Tổng quan dự án và contract
+- **Tên & mục tiêu:** *Hiragana Handwriting Recognition* — dự án Học máy học thuật bốn thành viên: nghiên cứu, xây dựng, huấn luyện **from scratch** (tuyệt đối không pretrained weights / transfer learning) và so sánh 4 kiến trúc CNN (`ResNet-18`, `VGG-16`, `DenseNet-121`, `MobileNetV3-Small`) cho bài toán phân loại đa lớp ảnh chữ viết tay Hiragana (46 lớp cơ bản).
+- **Phạm vi:** pipeline dữ liệu tái lập trên bộ PNG ETL-7 do nhóm cung cấp (`16.800` ảnh gốc, `48` mã `JIS X 0201` → lọc còn `16.100` ảnh sạch thuộc `46` lớp Hiragana cơ bản, `350` ảnh/lớp), module huấn luyện dùng chung, đánh giá/so sánh mô hình, inference demo và báo cáo trên Google Colab. Không có web backend hay database.
+- **Công nghệ & kiến trúc:**
+  - Stack: Python `>=3.11`, PyTorch/Torchvision (`weights=None`), Pillow, PyYAML, Ruff, Pytest/Coverage; môi trường Colab GPU + Google Drive nhóm (`Bài tập nhóm`).
+  - Kiến trúc modular: `src/data/` (ETL/cleaning/EDA/preprocessing/split/augmentation/dataset/dataloader/release validation), `src/models/` (4 model độc lập + `registry.py`, không import chéo giữa model), `src/training/`, `src/evaluation/`, `src/inference/`, `src/utils/`, `scripts/` (CLI mỏng), `configs/`, `notebooks/`, `artifacts/` (ngoài Git).
+- **Giai đoạn phát triển hiện tại:** đã hoàn tất **EP01 — Dataset & Data Pipeline (`DATA-01..DATA-08`, Issues #1–#8 đều `CLOSED`)** và cơ chế setup Colab lưu bền vững trên Google Drive (`notebooks/environment_setup.py`). Đã mở PR vào `develop` cho **shared training pipeline (`TRAIN-01..06`, #9–#14, PR #91)** và kiến trúc **MobileNetV3-Small (`MNV-01`, #40, nhánh `feature/mnv-01-architecture`)**, chờ review, merge và chạy kiểm chứng PyTorch/Colab GPU. Các module `src/models/{resnet18,vgg16,densenet121}/*`, `src/models/registry.py`, `src/evaluation/*`, `src/inference/*` hiện vẫn là skeleton.
+- **Hợp đồng dữ liệu & ràng buộc cố định:**
+  - `num_classes=46` (thứ tự Gojūon `0..45`: `0: あ (0xb1)` … `43: わ (0xdc)`, `44: を (0xa6)`, `45: ん (0xdd)` trong `data/manifests/label_mapping.json`).
+  - Tensor đầu vào `(B, 3, 64, 64)` (`BCHW`), float32, ảnh `bright_foreground`, grayscale nhân 3 kênh, `mean=std=[0.5, 0.5, 0.5]`; nhãn `torch.long` trong `0..45`; `seed=42`.
+  - Split cố định `stratified` `70/15/15` (`train: 11.270`, `validation: 2.415`, `test: 2.415`, `0` leakage); không dùng `test` để tuning/early stopping/chọn checkpoint; không chia lại dataset trong model notebook.
+  - Không Softmax trước `CrossEntropyLoss`; không tải weights ngầm; không commit raw/processed PNGs, weights hay credentials lên Git.
 
-Hiragana Handwriting Recognition: dự án học máy cấp đại học, supervised multiclass image classification; nghiên cứu/so sánh ResNet-18, VGG-16, DenseNet-121, MobileNetV3-Small. Yêu cầu tối thiểu hai model thực sự train/so sánh, kế hoạch nhóm là cả bốn.
+---
 
-Stack: Python>=3.11, PyTorch/Torchvision, Pillow/NumPy và thư viện trong requirements; VS Code, Colab GPU, GitHub, local/Drive. Không có database, backend hoặc service phải khởi động. Gradio thuộc INT-06 tương lai, chưa triển khai.
+## 2. Trạng thái phiên làm việc
 
-Kiến trúc modular: `src/data` → shared training/evaluation; `src/models` chỉ architecture/registry; inference và utils tách riêng. Scripts điều phối, notebook gọi shared API/trình bày, configs quản lý thiết lập, experiments/configs lưu thiết kế run, artifacts ngoài Git. Không import trực tiếp giữa model modules.
+- **Mục tiêu phiên làm việc vừa qua:** hoàn tất toàn bộ pipeline dữ liệu từ `DATA-04` đến `DATA-08` (#4–#8), đồng bộ PR `develop ↔ main` và chuẩn hóa `notebooks/environment_setup.py` theo phản hồi thực tế trên Colab để lưu code/data/artifacts bền vững trên Google Drive.
+- **Đã hoàn thành (đã merge vào `develop` và `main`):**
+  - `DATA-04 (#4)` (`src/data/preprocessing.py`, PR #71 / #74): chuẩn hóa polarity `bright_foreground`, crop bbox Otsu giữ tỷ lệ (`margin_ratio=0.12`), resize `64×64` RGB và tensor `(3, 64, 64)`.
+  - `DATA-05 (#5)` (`src/data/split.py`, PR #72 / #74): xuất `data/manifests/{train.csv,validation.csv,test.csv,split_report.json}` (`11.270 / 2.415 / 2.415`, `0` leakage, `46/46` lớp).
+  - `DATA-06 (#6)` (`src/data/augmentation.py`, PR #73 / #77): augmentation `train_only` (`rotation_degrees: 5`, `translate_fraction: [0.05, 0.05]`, `scale_range: [0.95, 1.05]`, cấm flip, mặc định `enabled: false`).
+  - `DATA-07 (#7)` (`src/data/dataset.py`, `src/data/dataloader.py`, PR #76 / #77): `HiraganaManifestDataset`, `DeterministicDataLoader` và cầu nối PyTorch `Dataset`/`DataLoader` khi có `torch`, chặn `image_transform` trên `val`/`test`.
+  - `DATA-08 (#8)` (`src/data/release_validation.py`, `data/manifests/dataset_v1_release.json`, `configs/dataset.yaml`, PR #79 / #80): đóng băng `etl7-hiragana46-clean-v1`, lưu 5 SHA-256 checksums và kiểm chứng `16.100/16.100` PNG sạch trên đĩa.
+  - `ENV-01` (`notebooks/environment_setup.py`, `tests/test_environment_setup.py`, PR #81–#88): mount Drive trước, gộp chung `repo_dir == drive_root`, hỗ trợ `git init` + `checkout` vào thư mục đã có sẵn `data/`/`artifacts/`, lưu bản sạch `data/processed/etl7_hiragana46_clean_v1.zip` lên Drive và bung ra SSD nhanh (`/content/.etl7_cache`) để tránh Drive FUSE rớt file.
+  - Dọn output Colab & import lint chặn CI trên `main` (`notebooks/01_dataset_eda.ipynb`, `notebooks/models/05_densenet121.ipynb` ở PR #75/#78; `notebooks/models/06_mobilenetv3.ipynb` ở PR #89/#90).
+- **Đang thực hiện / chờ review & kiểm chứng Colab GPU:**
+  - `TRAIN-01..06 (#9–#14)` (`PR #91`, `feature/training-pipeline` `d04afc3`): đã triển khai đầy đủ `src/utils/{config,seed,device,logger}.py`, `src/training/{optimizer,scheduler,early_stopping,checkpoint,trainer,__init__}.py`, `scripts/train.py`, và bộ test `tests/test_{training,checkpoint}.py` (`33` pure-Python tests pass; `4` PyTorch integration tests skip trong `.venv` do thiếu `torch`).
+  - `MNV-01 (#40)` (`feature/mnv-01-architecture`): đã triển khai kiến trúc MobileNetV3-Small từ đầu (`src/models/mobilenetv3/{layers,blocks,model,__init__}.py`), cập nhật `docs/research/mobilenetv3.md`, `docs/ARCHITECTURE.md` và `tests/test_models.py` (`3` pure-Python tests pass; `1` PyTorch forward/backward test skip trong `.venv` do thiếu `torch`).
+  - Vẫn còn chờ kiểm chứng thực tế trên Colab T4 GPU (cả cell `setup_environment()` + `release_validation --backend torch` cho `ENV-01/03` và toàn bộ PyTorch tests / 1-epoch smoke train cho `TRAIN-01..06` + `MNV-01`).
+- **Chưa bắt đầu:** kiến trúc & thực nghiệm 3 model còn lại (`RES-01..07`, `VGG-01..07`, `DEN-01..07`), `MNV-02..07` (#41–#46), `EVAL-01..06`, `INT-01..06`, `FINAL-01..08`, và đối chiếu hoàn tất `ENV-01..03` (#63–#65).
+- **Điểm dừng chính xác hiện tại:** `develop` đang ở `d38fae6`, `main` ở `09a1383`; PR #91 (`TRAIN-01..06`) và PR `MNV-01` (`feature/mnv-01-architecture`) đang chờ CI/review vào `develop`.
 
-Ràng buộc đã thống nhất:
+---
 
-- Train from scratch; Torchvision `weights=None`, không pretrained/transfer learning hoặc tải weights ngầm.
-- Contract model: 46 lớp, seed42, RGB từ grayscale lặp ba kênh, 64×64 configurable, BCHW, target torch.long 0–45, logits B×46. Không Softmax trước CrossEntropyLoss.
-- Raw thực có 48 mã, 64×63/L: khác training contract. Không tự đổi model thành48, resize raw hoặc coi acquisition manifest là train manifest.
-- Chung version/mapping/split/protocol. Không tuning/early stopping/chọn checkpoint bằng test; không tự split trong model notebook.
-- Writer split70/15/15 và normalize mean/std0.5 là đề xuất chưa khóa. Thiếu writer metadata thì không tuyên bố split writer-level.
-- Base config sở hữu dimensions/classes/seed/training defaults; dataset config sở hữu paths/preprocessing/split; model config chỉ name/variant/weights. Config loader chưa triển khai.
+## 3. Các thay đổi đã thực hiện (đã tích hợp lên `develop` `d38fae6` & `main` `09a1383`)
 
-## 3. Thành viên và backlog thực tế
-
-| Role | GitHub chính xác | Model | Shared ownership |
-|---|---|---|---|
-| TV01 | nguyenthuylinh05 | ResNet-18 | Registry/integration/inference/demo, ENV-02 |
-| TV02 | Mintori09 | VGG-16 | Training/config/checkpoint/resume |
-| TV03 | TruyenThanhhhh | DenseNet-121 | Evaluation/comparison, ENV-01 |
-| TV04 | rishimataro | MobileNetV3-Small | Dataset/data pipeline, báo cáo dữ liệu |
-
-Không dùng display name Thuylinh0307 thay username TV01 hoặc biến thể thiếu ký tự TruyenThanhhhh. ENV-03 và FINAL-05..08 giữ đủ bốn assignee.
-
-- Repo: https://github.com/rishimataro/hiragana-handwriting-recognition
-- Remote: `git@github.com:rishimataro/hiragana-handwriting-recognition.git` (fetch/push).
-- Project: https://github.com/users/rishimataro/projects/1 — 65 item.
-- Đã import đúng65 issue #1–65: 62 task gốc +3 ENV. Tổng62 P0/2 P1/1 P2; 9 Epic gốc +EP00 Environment. PR#66 không tính vào65 issue.
-- Đã giữ title/body nguyên văn, chỉ thêm username/reference thật; ENV-01 đổi TV02→TV03 theo yêu cầu. Ba ENV có2 dependency và19 Unblocks; lượt ENV không sửa62 issue gốc.
-- 65 issue hiện OPEN. Project dùng Ready/In progress/In review/Done. Initial status Todo trong body là lịch sử import; không phản ánh state live.
-
-| Task | Issue | Live snapshot | Implementation / điểm cần lưu ý |
-|---|---|---|---|
-| DATA-01 | #1 | OPEN; In progress | PR #66 đã MERGED (`a4b3afe`), snapshot local khớp 100% hash; chờ provenance gốc & xác nhận review nhóm |
-| DATA-02 | #2 | OPEN; In progress | PR [#67](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/67) (`8cb18bd`) đã MERGED vào `develop` & `main`; giữ Issue mở chờ nghiệm thu nhóm |
-| DATA-03 | #3 | OPEN; In progress | PR [#69](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/69) (`8676363`) đã MERGED vào `develop` (`08b3159`) & `main` (`f617185`) |
-| DATA-04 | #4 | OPEN; In progress | PR [#71](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/71) đã MERGED vào `develop` (`788c017`) và `main` (`87666b2`) |
-| DATA-05 | #5 | OPEN; In progress | PR [#72](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/72) đã MERGED vào `develop` (`956b9cc`) và `main` (`87666b2`); `train/validation/test.csv` (`11.270/2.415/2.415`) đã sinh |
-| DATA-06 | #6 | OPEN; In progress | PR [#73](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73) đã MERGED vào `develop` (`2354f3f`) và `main` (`7c15af0`) |
-| DATA-07 | #7 | OPEN; Todo | PR [#76](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/76) đã MERGED vào `develop` (`7390ae2`) và `main` (`7c15af0`) |
-| DATA-08 | #8 | OPEN; Todo | Đã đóng băng `etl7-hiragana46-clean-v1` (`src/data/release_validation.py`, `data/manifests/dataset_v1_release.json`, `configs/dataset.yaml`, [DATA08_SHARED_DATASET_V1_REPORT.md](docs/DATA08_SHARED_DATASET_V1_REPORT.md)) trên `feature/data-08-release-v1` (chưa commit/push); chờ xác nhận truy cập TV01–TV03 |
-| ENV-01 | #63 | OPEN; Ready | User xác nhận `@TruyenThanhhhh` đã thiết lập xong (`notebooks/environment_setup.py` có trên `main`); không làm lại, chỉ đối chiếu log runtime với owner |
-| ENV-02 | #64 | OPEN; Ready | TV01 (`@nguyenthuylinh05`); docs có nhưng chưa có log xác minh storage/runtime đầy đủ |
-| ENV-03 | #65 | OPEN; Ready | ALL; chờ bảng/log preflight thực tế của đủ bốn thành viên để xác nhận Done |
-
-Không tự đổi owner/priority/deadline/state để khớp diễn giải của agent. Nguồn tra cứu: `GITHUB_ISSUE_IMPORT_REPORT.md`, `docs/GITHUB_ENVIRONMENT_ISSUE_ADDENDUM_REPORT.md` và live issues. `docs/BACKLOG.md` là backlog khởi tạo11 Epic, không thay thế65 task đã duyệt. Không reimport.
-
-## 4. Đã làm và phần chưa làm
-
-Đã hoàn thành trong phạm vi tương ứng, không làm lại:
-
-1. Scaffold/config/contracts/docs/templates/CI/ignore; commit `0260b3e` đã push main.
-2. Import62 issue, thêm ENV01/02/03, gán đúng assignees/lịch/labels/Project; đã đọc lại độc lập.
-3. Pull main từ0260b3e tới28a8d7e, nhận setup và Colab changes của TruyenThanhhhh.
-4. DATA-01 cho PNG do user cung cấp: reader, export/acquisition, CLI, tests, provenance/checksum/errors/preview và kiểm chứng dữ liệu thật.
-5. Gitflow/quy trình nhóm/CODEOWNERS/PR template/Colab guide, giữ phân công đã duyệt.
-6. Commit riêng25 file thành92e435e (`feat: DATA-01 add PNG acquisition and team Gitflow`), push `feature/data-pipeline`; PR#66 vào `main` đã CI SUCCESS và đã được `rishimataro` merge thành `a4b3afe` trên `origin/main` lúc `13:45:59+07:00` ngày 12/12/2026.
-7. Tạo và push `origin/develop` từ `origin/main` (`a4b3afe`), hoàn tất DATA-02 thành commit `8cb18bd` trên `feature/data-02-label-mapping` và mở PR [#67](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/67) vào `develop` (`Refs #2`, MERGED).
-8. Hoàn tất DATA-03 (`8676363`, PR [#69](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/69) MERGED vào `develop` `08b3159` & PR #70 lên `main` `f617185`).
-9. Hoàn tất DATA-04 (`baedf58`, PR [#71](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/71) MERGED vào `develop` `788c017` & PR #74 lên `main` `87666b2`).
-10. Hoàn tất DATA-05 (`d2bfca1`, PR [#72](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/72) MERGED vào `develop` `956b9cc` & PR #74 lên `main` `87666b2`), sinh `data/manifests/{train.csv,validation.csv,test.csv,split_report.json}` (`11.270 / 2.415 / 2.415`, `0` leakage).
-11. Hoàn tất DATA-06 (PR [#73](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/73) MERGED vào `develop` `2354f3f`), hotfix PR [#75](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/75) (`92a5abf`), đồng bộ `main` → `develop` (PR [#78](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/78) `88fe929`), DATA-07 (PR [#76](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/76) `7390ae2`) và phát hành lên `main` (PR [#77](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/77) `7c15af0`).
-12. Tạo nhánh `feature/data-08-release-v1` từ `develop` (`88fe929`), triển khai TDD RED→GREEN cho `src/data/release_validation.py`, đóng băng `configs/dataset.yaml` + `data/manifests/dataset_v1_release.json`, kiểm chứng `16.100/16.100` PNG và viết [DATA08_SHARED_DATASET_V1_REPORT.md](docs/DATA08_SHARED_DATASET_V1_REPORT.md).
-
-Skeleton vẫn còn:
-
-- `src/data/` đã hoàn tất `DATA-01..DATA-08` (DATA-08 đang chờ commit/PR trên `feature/data-08-release-v1`).
-- `src/models/registry.py` chưa factory; bốn builder raise NotImplementedError, blocks/layers chưa triển khai.
-- `src/training/*`, `src/evaluation/*`, `src/inference/predictor.py`, `src/utils/*`: chưa shared pipeline nghiệp vụ.
-- `scripts/{train,evaluate,compare_models,predict}.py`: help có, execution chưa triển khai.
-- Đã có `data/manifests/{label_mapping.json,train.csv,validation.csv,test.csv,split_report.json}`; chưa có training checkpoints, metrics hoặc inference thật.
-- Hiện có9 notebook ipynb; một số model notebook có bootstrap, không có model/training hoàn chỉnh. Không khôi phục notebook setup cũ.
-
-## 5. Nguồn dữ liệu, API và artifacts
-
-User cung cấp `data/raw/`, xác nhận tên folder là mã nhãn Hiragana. Drive nhóm: https://drive.google.com/drive/folders/1ZBxG4LImxsg-wUIt6VsGNOjrUZbhJciG . Metadata đã thấy Archive.zip ID `1XZWR-a34y95PcSG2WWJFVEsh4uoUTKCx`, 24.045.984 byte, trùng setup module. Không download lại ZIP; không có checksum ZIP đã kiểm chứng.
-
-Local có16.800 PNG,48 folder `0xa6`, `0xb1`…`0xdf`,350 ảnh/mã,64×63 grayscale L. Giữ pixels/polarity/mã nguồn; không clean/split/normalize ở DATA-01. Version `team-etl7-png-20261212` là snapshot nhóm, chưa dataset train release.
-
-### API thật
-
-```python
-# src/data/etl_parser.py
-read_png_record(path, source_root, *, max_bytes=16 * 1024 * 1024) -> PNGRecord
-# src/data/acquisition.py
-acquire_png_dataset(source, output, *, source_url, source_version, usage_note) -> dict
-# src/data/label_mapping.py
-build_etl7_hiragana_mapping(*, dataset_version, source_version) -> LabelMapping
-write_label_mapping(mapping, path, *, overwrite=False) -> str
-load_label_mapping(path, *, expected_num_classes=46) -> LabelMapping
-# src/data/cleaning.py
-clean_png_dataset(source, output, *, mapping_output, dataset_version, source_version, min_dynamic_range=16, overwrite_mapping=False, require_complete_classes=True) -> dict
-```
-
-PNGRecord frozen: sample_id, source_label, source_record_id, sha256, width/height/mode, pixels bytes, writer_id=None. Reader verify PNG/CRC/shape/mode, giới hạn bytes, chặn symlink/path escape. Không phải binary M-type parser; nguồn được cung cấp không có binary ETL.
-
-CLI `python -m scripts.prepare_dataset`: hỗ trợ `--mode acquire` (mặc định DATA-01) và `--mode clean` (DATA-02). Exit0 nếu không lỗi / `release_ready=true`; 1 nếu có record lỗi, thiếu lớp hoặc xung đột nhãn bị cách ly; 2 nếu tham số/path không hợp lệ. Output phải mới, không overlap raw. Không overwrite/xóa snapshot để chạy lại.
-
-### Snapshot hiện tại
-
-`data/processed/etl7_png_snapshot_v1/` chứa images/<source_label>/<sample_id>.png, manifest.csv, summary.json, provenance.json, errors.jsonl rỗng, preview.png, verification.json.
-
-Schema CSV: `sample_id,image_path,source_label,source_record_id,writer_id,width,height,mode,sha256,source_sha256`.
-
-image_path relative từ snapshot root; source_record_id là PNG path relative trong raw, không phải binary offset. Writer rỗng toàn bộ, không suy từ số tên PNG. sha256 là output file hash; source_sha256 là original PNG bytes hash. ID=SHA256 của source_record_id+NUL+source_sha256.
-
-| Kiểm tra | Kết quả |
-|---|---|
-| Seen / decoded / lỗi | 16.800 /16.800 /0 |
-| Mã nguồn /IDs | 48 mã,16.800 IDs unique |
-| Hash check hiện tại | Đọc lại16.800 raw +16.800 export; tất cả khớp manifest |
-| Pixel/trực quan lịch sử | Một mẫu/mã, đủ48 mã bằng pixels source/output; đã xem contact sheet |
-| Manifest hiện tại |16.800 dòng, hash khớp summary |
-
-```text
-source_snapshot_sha256 = f1b57a26294fe919a0fe9724ff7437899bec74b97891bf680ae7eeae98031888
-manifest_sha256 = 584fd317376feaf6bbe5c8363042b26a2363b670df24a1f0611865ba480086b2
-```
-
-Fingerprint=SHA256 UTF-8 JSON compact sorted [[relative_source_path,source_sha256],...], chỉ records decode thành công; complete khi errors=0. Reproducibility đã test cùng môi trường, chưa kiểm chứng encoder/Pillow version khác.
-
-Raw/processed/artifacts đều ignored, không có trên GitHub/clone mới. Không commit ảnh/preview/manifest lớn. Không rerun acquisition chỉ để tái tạo việc đã xong.
-
-## 6. Danh sách thay đổi/file lịch sử
-
-Scaffold ban đầu đủ file được ghi ở `docs/INITIALIZATION_REPORT.md` (snapshot lịch sử, không phải cây hiện tại). Không coi placeholders đã hoàn thành.
-
-Thay đổi main trước DATA-01: commit859f5cc xóa `notebooks/00_environment_setup.ipynb`, thay bằng `notebooks/environment_setup.py`306 dòng. `notebooks/models/03_resnet18.ipynb`, `04_vgg16.ipynb`, `06_mobilenetv3.ipynb` thêm bootstrap; DenseNet vẫn markdown. README và TEAM_WORKFLOW sửa mô tả người/setup. Main trước feature là28a8d7e, TruyenThanhhhh, 12:34:57+07 ngày12/12/2026, Created using Colab, sửa ResNet notebook.
-
-### Đúng25 file trong commit92e435e
-
-| Đường dẫn | Loại | Mục đích |
+| Đường dẫn | Mục đích & nội dung chính | PR / Commit |
 |---|---|---|
-| `.github/CODEOWNERS` | Tạo | Route reviewer theo owner |
-| `.github/pull_request_template.md` | Sửa | Task/base/evidence/dependency/artifact/review checklist |
-| `.github/workflows/ci.yml` | Sửa | Pillow/pytest-cov, coverage data>=80% |
-| `AGENTS.md` | Sửa | Gitflow/shared owners/Colab/giới hạn tự động hóa |
-| `CONTRIBUTING.md` | Sửa | Branch/commit/PR/review/DoD |
-| `GITHUB_ISSUE_IMPORT_REPORT.md` | Tạo |62 task→issue/URL/owner/lịch và thống kê |
-| `HANDOFF.md` | Sửa | Bàn giao trước push; phiên này thay bằng bản hiện tại |
-| `README.md` | Sửa | DATA-01/usernames/workflow |
-| `data/README.md` | Sửa | Nguồn PNG và acquisition manifest |
-| `docs/ARCHITECTURE.md` | Sửa | Reader/export responsibilities |
-| `docs/BACKLOG.md` | Sửa | Nguồn task chuẩn và DATA-01 |
-| `docs/COLAB_GUIDE.md` | Sửa | Feature checkout/commit/setup limitations |
-| `docs/DATA01_IMPLEMENTATION_REPORT.md` | Tạo | Code/test/data evidence và giới hạn |
-| `docs/DATASET_SPECIFICATION.md` | Sửa | PNG/raw labels/acquisition vs training schema |
-| `docs/DATA_ACQUISITION.md` | Tạo | CLI/schema/hash/provenance |
-| `docs/GITHUB_ENVIRONMENT_ISSUE_ADDENDUM_REPORT.md` | Tạo |3 ENV issue, override ENV-01 |
-| `docs/GIT_WORKFLOW.md` | Tạo | Gitflow/merge/release/hotfix/bootstrap |
-| `docs/PROJECT_SPECIFICATION.md` | Sửa | Scaffold ban đầu vs DATA-01 |
-| `docs/TEAM_WORKFLOW.md` | Sửa | Owner/reviewer/task/handoff/Colab/ML |
-| `docs/superpowers/plans/2026-12-12-data01-local-png.md` | Tạo | Plan DATA-01 đã thực hiện |
-| `scripts/prepare_dataset.py` | Sửa | CLI acquisition thật |
-| `src/data/acquisition.py` | Tạo | Export snapshot/metadata/errors/preview |
-| `src/data/etl_parser.py` | Sửa | Reader PNG thay placeholder |
-| `tests/test_etl_parser.py` | Tạo | Reader boundaries/regressions |
-| `tests/test_prepare_dataset.py` | Tạo | Integration/CLI E2E |
+| `src/data/preprocessing.py`, `tests/test_preprocessing.py`, `docs/DATA04_PREPROCESSING_REPORT.md` | Tiền xử lý deterministic `DATA-04` (`PreprocessingConfig`, `preprocess_to_rgb_image`, `preprocess_to_chw`, `preprocess_to_tensor`, `fit_train_channel_stats`) | PR #71 (`788c017`), PR #74 |
+| `src/data/split.py`, `scripts/prepare_dataset.py`, `tests/test_split.py`, `docs/DATA05_SPLIT_REPORT.md` | Chia `stratified` `70/15/15` (`seed=42`) & xuất `data/manifests/{train.csv,validation.csv,test.csv,split_report.json}` | PR #72 (`956b9cc`), PR #74 |
+| `src/data/augmentation.py`, `tests/test_augmentation.py`, `docs/DATA06_AUGMENTATION_REPORT.md` | Train-only augmentation (`AugmentationConfig`, `apply_augmentation`, cấm flip, thêm `scale_range: [0.95, 1.05]`) | PR #73 (`2354f3f`), PR #77 |
+| `src/data/dataset.py`, `src/data/dataloader.py`, `tests/test_dataset.py`, `docs/DATA07_DATASET_DATALOADER_REPORT.md` | `HiraganaManifestDataset`, `DeterministicDataLoader`, `build_dataloaders_from_configs`, `inspect_loader_batch`, kiểm tra path/ảnh/label | PR #76 (`7390ae2`), PR #77 |
+| `src/data/release_validation.py`, `data/manifests/dataset_v1_release.json`, `configs/dataset.yaml`, `docs/DATA08_SHARED_DATASET_V1_REPORT.md` | Đóng băng Dataset V1 (`etl7-hiragana46-clean-v1`, `polarity: bright_foreground`), SHA-256 digests, integration & tamper tests | PR #79 (`06b6247`), PR #80 |
+| `notebooks/environment_setup.py`, `tests/test_environment_setup.py` | Gộp 1 `<drive_root>`, hỗ trợ `git init` vào thư mục đã có `data/`, đóng gói `etl7_hiragana46_clean_v1.zip` trên Drive + cache SSD, chặn Zip Slip | PR #81, #83, #85, #87 (`caedfe0`), #88 |
+| `notebooks/01_dataset_eda.ipynb`, `notebooks/models/05_densenet121.ipynb`, `notebooks/models/06_mobilenetv3.ipynb` | Dọn Colab execution outputs & lỗi Ruff import để pass `scripts/check_scaffold.py` và `ruff check .` trên `main`/`develop` | PR #75, #78, #89, #90 |
+| `README.md`, `data/README.md`, `docs/ARCHITECTURE.md`, `docs/DATASET_SPECIFICATION.md`, `docs/superpowers/plans/2026-12-12-data04..08*.md` | Cập nhật kiến trúc, đặc tả, kế hoạch TDD và báo cáo bàn giao EP01 | PR #71–#80 |
+| `TRAIN-01..06` | `src/training/{__init__,trainer,optimizer,scheduler,checkpoint,early_stopping}.py`, `src/utils/{config,seed,device,logger}.py`, `scripts/train.py`, `tests/test_{training,checkpoint}.py`, `docs/superpowers/plans/2026-12-12-train01-06-shared-pipeline.md` | Shared training engine, YAML config composer không mutate, seed/device/logger, atomic best/last checkpoint & resume, early stopping, CLI `scripts/train.py` | PR #91 (`d04afc3`, `feature/training-pipeline` → `develop`) |
+| `MNV-01` | `src/models/mobilenetv3/{__init__,layers,blocks,model}.py`, `tests/test_models.py`, `docs/research/mobilenetv3.md`, `docs/ARCHITECTURE.md`, `docs/superpowers/plans/2026-12-12-mnv01-mobilenetv3-small.md` | MobileNetV3-Small tự cài từ đầu (`weights=None`, không Softmax, `build_model(46)` trả logits `(B,46)`), bảng stage `64×64` | `feature/mnv-01-architecture` → `develop` |
+| `HANDOFF.md` | Tài liệu bàn giao phiên làm việc hiện tại | Nhánh `feature/mnv-01-architecture` |
 
-Không đổi model/training API chưa triển khai hoặc database schema (không có database). Base/dataset configs vẫn là scaffold; không coi loader/merge config đã hoạt động.
+### Trạng thái Git & GitHub đã xác minh
+- Local & remote `develop`: `d38fae6` (`Merge pull request #90 from rishimataro/chore/sync-main-into-develop-ci02`).
+- Local & remote `main`: `09a1383` (`Merge pull request #88 from rishimataro/develop`).
+- Open PRs: `0`. Open Issues: `57 / 65` (`#1..#8` đã `CLOSED`; `#9..#65` còn `OPEN`).
+- Lưu ý branch local/remote cũ: các nhánh `feature/data-02..08`, `fix/env-01-*`, `hotfix/ci-*`, `chore/sync-*` vẫn còn ref cũ sau khi PR đã merge; không cần đụng nếu không dọn ref có chủ đích.
+- Dữ liệu local (git-ignored) xác minh có sẵn tại `data/raw/` (`16.800` PNG), `data/processed/etl7_png_snapshot_v1/` (`16.800` PNG) và `data/processed/etl7_hiragana46_clean_v1/` (`16.100` PNG).
 
-### File pack đã không còn local
+---
 
-67 file issue pack từng AD (staged add, working tree deleted). Commit --only chỉ đưa25 file, loại67 khỏi PR và giữ index lúc đó. Đọc lại hiện tại: index/working tree sạch, không AD; không biết thao tác ngoài phiên đã dọn ra sao, không tự restore.
+## 4. Vấn đề và giải pháp
 
-Những đường dẫn không tồn tại local và không được commit vào feature:
-
-- `docs/HIRAGANA_GITHUB_ISSUE_PACK_v1.0/`: JSON/CSV/body/prompt nguồn.
-- `docs/HIRAGANA_ENVIRONMENT_ISSUE_ADDENDUM_v1.0.json` và `.md`.
-- `CLAUDE.md` không tồn tại; không yêu cầu đọc như file có sẵn.
-
-Không reimport vì mất nguồn local. Dùng báo cáo tracked và live GitHub; nếu cần pack, xin bản gốc/xác minh khôi phục riêng. TEMP scripts không phải kho nguồn bền vững.
-
-## 7. Kiểm tra, CI và giới hạn bằng chứng
-
-Đã chạy trực tiếp trên nhánh `feature/data-03-eda` sau khi triển khai DATA-03:
-
-- Full pytest **`51 passed, 6 skipped`**; unit/integration/CLI E2E dùng fixture tổng hợp nhỏ, không cần Torch/dataset thật.
-- `--cov=src.data --cov-report=term-missing --cov-fail-under=80`: **`94,37%`** branch+statement data logic (`cleaning.py`: `97%`, `acquisition.py`: `96%`, `etl_parser.py`: `94%`, `label_mapping.py`: `94%`, `eda.py`: `93%`). Module docstring 0 statement không tính là tính năng đã test.
-- Ruff toàn repo (`ruff check .`), `ruff format --check` trên các file Python DATA-02/03, `compileall`, `scripts/check_scaffold.py` và `git diff --check` đều đạt.
-- CI trên GitHub cho PR [#67](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/67) (`8cb18bd`, `feature/data-02-label-mapping` → `develop`) đã chạy **SUCCESS**.
-- Kiểm chứng dữ liệu thật sau DATA-02 & DATA-03:
-  - `16.800` ảnh `data/raw/` và `16.800` ảnh `etl7_png_snapshot_v1` bất biến 100% (`0` thay đổi SHA256).
-  - `16.100` ảnh sạch trong `data/processed/etl7_hiragana46_clean_v1/` khớp 100% `sha256` & `pixel_sha256` trong `clean_manifest.csv`; chạy toàn bộ 5 code cells của `notebooks/01_dataset_eda.ipynb` thành công từ đầu đến cuối, sinh đủ 4 biểu đồ PNG + 2 file thống kê trong `artifacts/*/data03/`.
-- Audit lịch sử trước commit DATA-01: `pip-audit --local` không known vulnerabilities trong venv; không thêm dependency mới ở DATA-02/03.
-
-CI đúng SHA92e435e đã đọc lại SUCCESS:
-
-- Push: https://github.com/rishimataro/hiragana-handwriting-recognition/actions/runs/48942383455
-- PR: https://github.com/rishimataro/hiragana-handwriting-recognition/actions/runs/48942411929
-
-Workflow Scaffold checks/job scaffold: Ubuntu Python3.11, ruff/pyyaml/pytest/pytest-cov/pillow, compileall, integrity, Ruff, CPU tests và data coverage. Không xác nhận GPU/full training/accuracy/package build/inference hoàn chỉnh.
-
-Sáu skip là test_dataset, test_preprocessing, test_models, test_training, test_checkpoint, test_inference. Không bỏ skip để có pass giả; viết assertions thực ở RED khi bắt đầu module tương ứng.
-
-## 8. Vấn đề, giải pháp, phương án không nên lặp lại
-
-| Vấn đề | Nguyên nhân/ảnh hưởng | Đã thử → kết quả | Giải pháp / bước sau |
+| Vấn đề | Nguyên nhân / ảnh hưởng | Đã thử → kết quả | Giải pháp đã chọn / hướng tiếp theo |
 |---|---|---|---|
-| Tưởng không có Python | Launcher/PATH không nhận managed interpreter, chặn test | py -0p rỗng; uv alias lỗi; uv binary thật tìm được3.13.5 | Dùng venv/uv binary; không cài global chỉ để sửa PATH |
-| Tiếng Việt thành ? | PowerShell pipe ASCII làm hỏng doc | Lượt đầu lỗi, đã ghi lại UTF-8 | OutputEncoding UTF-8 hoặc ghi UTF-8 không BOM |
-| gh401 trong sandbox | Keyring hạn chế context, không chứng minh token hỏng | Context có quyền đọc thành công | Dùng connector/CLI được phép; không logout/refresh vô cớ, không in token |
-| GraphQL bị mất quote | Shell parsing làm query sai | gh -f lỗi; JSON stdin thành công | Truyền query/variables qua gh api graphql --input -, không shell-built secret |
-| Project scope/status | Ban đầu thiếu scope; Todo sau đổi Ready | User cấp scope/chấp thuận Todo rồi chọn Ready | Đọc live trước mutation, không tự đổi credentials/fields |
-| Issue list trễ sau POST | Eventual listing, rủi ro trùng | GET trực tiếp/đọc lại thấy đủ issue | Không POST lại trước khi kiểm tra Task ID/number |
-| PNG CRC SyntaxError | Pillow verify không chỉ ném OSError | Regression RED, wrap source context, GREEN | Giữ CRC/error-accounting tests |
-| Path .. bypass overlap | Lexical compare khác canonical root, có thể chạm raw | RED tạo output sai; resolve canonical sửa GREEN | Giữ boundary tests, không overwrite/source overlap |
-| CI thiếu Pillow | Test mới import PIL, CI cũ chỉ scaffold tools | Review phát hiện, thêm Pillow/pytest-cov, CI xanh | CI giữ nhẹ, mở rộng đúng tính năng mới |
-| Pytest WinError5/cache | Temp/cache không truy cập ở một context | Fixture setup lỗi; fresh basetemp+no cache chạy đạt | Dùng lệnh phục hồi, không sửa assertions để che lỗi môi trường |
-| Strict freshness main | Release merge commit tạo ancestry khác dù diff rỗng | Review chỉ ra mâu thuẫn, docs sửa | Strict develop nếu cần; main vẫn CI/PR/approval nhưng không strict freshness trong luồng này |
-| Pack AD/mất source | Thay đổi ngoài phạm vi, stage-all nguy hiểm | --only commit25, giữ67; hiện clean | Không tự restore/reimport; cảnh báo AD cũ không còn là blocker live |
-| Thiếu writer/converter | Chỉ PNG đã chuyển đổi, ảnh hưởng provenance/split | User xác nhận folder labels, không binary metadata | Bổ sung nguồn/codebook/terms; writer null, không suy từ index |
-| Handoff quá dài qua shell | Windows command-line limit lỗi206 | Một lệnh ghi dài không chạy, file chưa đổi | Ghi Markdown UTF-8 theo phần, không lặp lệnh vượt giới hạn |
+| **PR `develop → main` fail CI `check_scaffold.py` & `ruff` (#74, #88)** | Các commit Colab trực tiếp lên `main` (`6121180`, `f617185`, `e712984`, `498f236`) để lại cell execution outputs và import format lỗi trong `.ipynb` | `develop` pass nhưng merge lên `main` fail; không force-merge đè CI | Tạo hotfix PR dọn `outputs`/`execution_count` + `ruff --fix` trên `main` (#75, #89) rồi mở PR sync `main → develop` (#78, #90) để `develop → main` sạch |
+| **Colab lưu vào `/content` mất sau khi tắt runtime** | `DEFAULT_REPO_DIR`, `DEFAULT_LOCAL_ETL7_DIR`, `DEFAULT_LOCAL_ETL7_ZIP` trỏ vào `/content/...` và `setup_repo_and_packages` chạy trước mount Drive | Mất repo & dữ liệu sau mỗi session Colab | Mount Drive trước (`persist_to_drive=True`), gộp `repo_dir == drive_root` trên Drive (#81, #85) |
+| **`prepare_dataset --mode clean` lỗi `Clean output already exists`** | `environment_setup.py` gọi `mkdir()` tạo sẵn thư mục rỗng `drive_clean`, trong khi `src/data/cleaning.py` cấm `output.exists()` | Cell `--mode clean` thất bại ngay lần chạy đầu | Bỏ `drive_clean`/`clean_dir` khỏi vòng `mkdir()` + test hồi quy (#83) |
+| **Drive FUSE rớt/lệch sync với 16.800–32.900 PNG nhỏ (`39 lớp \| 2,100 PNG` → `['.gitkeep']`)** | `has_extracted_dirs` chỉ kiểm tra có ≥ 1 folder con nên bỏ qua giải nén khi cache Drive thiếu; Drive FUSE hay rớt/chậm với hàng chục nghìn file nhỏ rời | `Archive.zip` trên Drive đủ `16.800 / 48 lớp` nhưng `data/raw` trên Drive chỉ còn `['.gitkeep']` | **Phương án 1 (#87/#88):** giữ repo + `Archive.zip` + 1 file `etl7_hiragana46_clean_v1.zip` + `artifacts/` trên Drive; kiểm tra đủ count PNG và bung sang SSD (`/content/.etl7_cache`) khi chạy |
+| **Không có `torch` / `numpy` trong `.venv` local & CI** | CI (`ci.yml`) và `.venv` chỉ cài Pillow, PyYAML, pytest, pytest-cov, Ruff | Test cần PyTorch bị skip tại local/CI (`test_torch_dataset_and_dataloader_contract`) | Giữ tách biệt contract test chạy được không cần Torch + nhánh PyTorch thật sẽ phải test trên Colab GPU / env có Torch |
+| **Pytest Windows `WinError 5` ở temp/cache mặc định** | Quyền thư mục cache/temp trên máy Windows hiện tại | `pytest` mặc định có thể lỗi permission tạo basetemp | Dùng `-p no:cacheprovider --basetemp <thư mục mới trong artifacts/logs hoặc scratch>` |
+| **Chưa có `writer_id` trong nguồn PNG ETL-7** | Bộ PNG được cung cấp thiếu header `writer_id` | Không thể chia group theo người viết | Chốt `stratified` `70/15/15` (`seed=42`) theo `DATA-05`; không tự suy writer ID từ tên file |
 
-Technical debt setup: `notebooks/environment_setup.py` pull origin main trên checkout có sẵn trước target_commit; defaults install/mount/download=True; extract ZIP không explicit file-count/uncompressed-size policy; provenance tên chung có thể overwrite. Không gọi setup_environment mặc định trên feature/run checkout. Theo COLAB_GUIDE dùng checkout đúng và gọi riêng check_hardware/seed_everything nếu phù hợp; sửa setup phải phối hợp owner ENV. Không gọi extractall là Zip Slip đã chứng minh.
+**Không nên lặp lại:**
+- Không dùng `git clone` thẳng vào `<drive_root>` khi đã tồn tại `data/`/`artifacts/`; dùng flow `git init` + `fetch` + `checkout -f -B` đã cài sẵn.
+- Không giải nén `16.800` + `16.100` PNG rời rạc trực tiếp lên `/content/drive` qua Drive FUSE.
+- Không sửa `notebooks/01_dataset_eda.ipynb` hay model notebooks rồi đẩy thẳng lên `main` từ Colab khi chưa xóa cell outputs và chạy `ruff`.
+- Không dùng `chr(int(code, 16))` cho ánh xạ mã nhãn, không xóa/ghi đè `data/raw/`.
 
-Đã kiểm chứng chỉ đọc trong phiên chuẩn bị DATA-02: codebook `JIS X 0201` 48 mã (`0xa6`=`を`, `0xb1..0xdd`=`あ..ん`, `0xde`=`゛`, `0xdf`=`゜`), `16.800` unique PNG byte hashes, `16.800` unique decoded-pixel hashes (`0` trùng pixel, `0` xung đột nhãn), `0` ảnh rỗng/hỏng (`min dynamic range = 160`, đúng 16 mức xám 4-bit×16 `0..240`), số lượng sau lọc dấu phụ là `16.100` (`46 × 350`).
-Chưa kiểm chứng: writer leakage thực tế (vì nguồn thiếu writer metadata), GPU quota/throughput, Torch/Torchvision/CUDA compatibility, smoke bốn model/resume/inference. Venv PNG không phải môi trường training hoàn chỉnh.
+---
 
-## 9. Quyết định giữ nguyên và phần còn chờ
+## 5. Các quyết định kỹ thuật quan trọng
 
-Giữ nguyên modular/src, không web/backend, scratch/common mapping-split-protocol, raw bất biến, acquisition không cleaning/split, CLI không network, labels không suy Unicode bằng `chr(int(code, 16))`, không writer/header giả (dãy số `000000..016799` trong tên PNG là chỉ số tuần tự ETL7L `48×200` + ETL7S `48×150`, tuyệt đối không phải writer ID). Gitflow `feature → develop → main`, ngoại lệ bootstrap #66 → `main` đã kết thúc sau merge `a4b3afe`; không auto-close DATA-01.
+1. **Canonical 46 lớp & Gojūon mapping:** `data/manifests/label_mapping.json` (`0: あ (0xb1)` … `44: を (0xa6)`, `45: ん (0xdd)`), loại `0xde` (`゛`) và `0xdf` (`゜`), giữ cố định cho mọi model & inference.
+2. **Tiền xử lý dùng chung (`src/data/preprocessing.py`):** tự động đảo polarity về `bright_foreground`, crop bbox Otsu có `margin_ratio=0.12` giữ tỷ lệ, pad vuông + resize `64×64` RGB 3 kênh, chuẩn hóa `mean=std=(0.5, 0.5, 0.5)` ra `(3, 64, 64)`.
+3. **Split & chống leakage (`src/data/split.py`):** `stratified` `70/15/15` (`seed=42`, `11.270 / 2.415 / 2.415`), `split_digest_sha256 = e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2`. Mọi model/notebook bắt buộc dùng đúng 3 CSV trong `data/manifests/`.
+4. **Augmentation (`src/data/augmentation.py`):** `train_only`, xoay ±5°, dịch 5%, zoom `[0.95, 1.05]`, cấm hoàn toàn flip ngang/dọc; mặc định `enabled: false` cho baseline `EXP-01`.
+5. **Dataset/Loader (`src/data/dataset.py`, `src/data/dataloader.py`):** hỗ trợ tự động PyTorch `Dataset`/`DataLoader` khi có `torch` và `DeterministicDataLoader` khi không có `torch`; `validation`/`test` khóa `shuffle=False`, `drop_last=False`, cấm truyền `image_transform`.
+6. **Dataset V1 release (`configs/dataset.yaml` + `data/manifests/dataset_v1_release.json`):** đóng băng `version: etl7-hiragana46-clean-v1`, `subset: etl7-hiragana46`, `directory: data/processed/etl7_hiragana46_clean_v1`, `polarity: bright_foreground`, `normalization.status: confirmed`, kèm 5 SHA-256 checksums.
+7. **Colab Drive persistence (`notebooks/environment_setup.py`):** hợp nhất `<drive_root>` (code + `data/manifests/` + `Archive.zip` + `etl7_hiragana46_clean_v1.zip` + `artifacts/`), bung PNG sang SSD cache để đọc nhanh & không mất file.
+8. **Quyết định còn chờ cho giai đoạn model/training:** triển khai `src/models/*` tự viết block vs torchvision `weights=None` (cần bám mô tả từng issue, ví dụ `MNV-01` ưu tiên tự cài block inverted residual + SE trừ khi giảng viên cho phép thư viện), thiết kế chi tiết schema checkpoint & training loop (`TRAIN-01..06`, đã chuyển quyền thực thi cho `@rishimataro`), đồng bộ lại `.github/CODEOWNERS` / `docs/TEAM_WORKFLOW.md` nếu cần phản ánh chuyển giao `TRAIN-01..06`, và xác nhận log chạy PyTorch thực tế trên Colab của từng thành viên (`ENV-01..03`).
 
-Lý do: bám PNG local thật, giảm tác động thừa và giữ so sánh công bằng. Đã cân nhắc binary parser/download lại nhưng không phù hợp input user cung cấp; không triển khai decoder giả không verify. Không tái tạo notebook setup vì main đã thay bằng module.
+---
 
-Đã chốt và triển khai xong trong DATA-02 ([báo cáo DATA-02](docs/DATA02_IMPLEMENTATION_REPORT.md), [kế hoạch DATA-02](docs/superpowers/plans/2026-12-12-data02-cleaning-label-mapping.md)):
-- Tạo và push `origin/develop` từ `origin/main` (`a4b3afe`), làm việc trên `feature/data-02-label-mapping`.
-- Codebook 48 mã `JIS X 0201` → giữ 46 Hiragana cơ bản (`0xa6`, `0xb1..0xdd`), loại 2 dấu phụ (`0xde` dakuten `゛`: 350 ảnh, `0xdf` handakuten `゜`: 350 ảnh) → còn `16.100` ảnh sạch (`46 × 350`).
-- Khóa **một đường dẫn mapping duy nhất** `data/manifests/label_mapping.json` (khớp `configs/dataset.yaml`, thay tên gợi ý `class_names.json` trong Issue #2) và thứ tự **Gojūon (`class_order = "gojuon"`)** `0: あ (0xb1) .. 43: わ (0xdc), 44: を (0xa6), 45: ん (0xdd)`.
+## 6. Tài liệu cần đọc trước khi tiếp tục (theo thứ tự ưu tiên)
 
-Còn chờ xác nhận / thực hiện ở các bước tiếp theo:
-1. Commit/push nhánh `feature/data-02-label-mapping` và mở PR vào `develop` (`Refs #2`, reviewer `@TruyenThanhhhh`).
-2. Admin bật branch protection trên GitHub cho `main` và `develop` theo [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md).
-3. Converter/original source/terms cho DATA-01 (#1); writer IDs hoặc phương án split thay thế có ghi giới hạn trước DATA-05 (#5); polarity/normalization ở DATA-03/04; `val.csv` backlog vs `validation.csv` config; dependency lock Windows/Colab và log nghiệm thu `ENV-01..03` (#63..#65).
-
-Chọn một mapping schema/nguồn duy nhất, cập nhật consumer/config/docs theo task; không tạo hai mapping khác nhau để làm vừa tên. Không tự đổi owner/deadline/priority hoặc contract46.
-
-## 10. Thứ tự tài liệu cần đọc
-
-| Ưu tiên | Đường dẫn | Mục đích |
+| Ưu tiên | Đường dẫn | Mục đích & nội dung cần nắm |
 |---|---|---|
-| 1 | `AGENTS.md`, `HANDOFF.md` | Ràng buộc/trạng thái thật; AGENTS tổng quan scaffold không có nghĩa DATA-01/02 còn placeholder |
-| 2 | `docs/DATA02_IMPLEMENTATION_REPORT.md`, `docs/superpowers/plans/2026-12-12-data02-cleaning-label-mapping.md` | Bằng chứng thực thi DATA-02, codebook JIS X 0201, checksums 16.100 ảnh sạch và bộ test TDD |
-| 3 | `README.md` | Cấu trúc/model/setup/links |
-| 4 | `docs/GIT_WORKFLOW.md`, `CONTRIBUTING.md` | Branch/PR/commit/review/bootstrap; đoạn trạng thái trước push/merge là lịch sử |
-| 5 | `docs/TEAM_WORKFLOW.md` | Owner/reviewer/Ready→Done/Colab/handoff |
-| 6 | `docs/PROJECT_SPECIFICATION.md`, `docs/ARCHITECTURE.md` | Scope/boundaries; phần khởi tạo là lịch sử |
-| 7 | `docs/DATASET_SPECIFICATION.md`, `docs/DATA_ACQUISITION.md` | Source/schema/hashes, CLI `--mode acquire|clean`, no writer inference |
-| 8 | `docs/DATA01_IMPLEMENTATION_REPORT.md` | Evidence DATA-01; PR #66 đã merge `a4b3afe` |
-| 9 | `GITHUB_ISSUE_IMPORT_REPORT.md`, `docs/GITHUB_ENVIRONMENT_ISSUE_ADDENDUM_REPORT.md`, live#1/#2/#63..65 | AC/assignment/dependency; không yêu cầu JSON/CSV mất local |
-| 10 | `docs/BACKLOG.md`, `docs/superpowers/plans/2026-12-12-data01-local-png.md` | Backlog ban đầu/plan DATA-01 đã thực hiện, không làm lại |
-| 11 | `src/data/{etl_parser,acquisition,label_mapping,cleaning}.py`, `scripts/prepare_dataset.py`, bốn file test data | API/boundaries/error/tests đã triển khai |
-| 12 | `configs/base.yaml`, `configs/dataset.yaml`, `configs/models/*.yaml`, `data/manifests/label_mapping.json` | Contract, canonical 46-class mapping, weights null |
-| 13 | `docs/EXPERIMENT_PROTOCOL.md`, `docs/COLAB_GUIDE.md`, `notebooks/environment_setup.py` | Validation/test/runs, setup side effects |
-| 14 | `requirements*.txt`, `pyproject.toml`, CI/CODEOWNERS/PR template trong `.github/` | Dependencies/test scope/routing |
-| 15 | `docs/decisions/README.md`, `docs/research/*.md` | Decision/research |
+| 1 | `AGENTS.md` | Quy tắc agent, hợp đồng 46 lớp `64×64` BCHW `weights=None`, ownership theo thành viên, chống leakage, cấm tự commit/push khi chưa giao |
+| 2 | `HANDOFF.md` | Trạng thái thực tế, PR/commit đã merge, điểm dừng chính xác và việc cần làm ngay |
+| 3 | `README.md` | Tổng quan dự án, cấu trúc thư mục, trạng thái mới nhất sau `DATA-08` |
+| 4 | `docs/GIT_WORKFLOW.md`, `CONTRIBUTING.md` | Gitflow (`feature/*` → squash `develop` → merge commit `main`), conventional commits có Task ID, `Refs #N` |
+| 5 | `docs/TEAM_WORKFLOW.md` | Phân công gốc (`TV04` data + MobileNetV3-Small, `TV02` training + VGG-16, `TV03` evaluation + DenseNet-121, `TV01` registry/inference + ResNet-18); **lưu ý cập nhật live GitHub:** `TRAIN-01..06` (#9–#14) đã chuyển assignee từ `@Mintori09` sang `@rishimataro` |
+| 6 | `docs/PROJECT_SPECIFICATION.md`, `docs/ARCHITECTURE.md` | Kiến trúc modular, luồng phụ thuộc giữa `data`/`models`/`training`/`evaluation`/`inference`, không import chéo model |
+| 7 | `docs/DATASET_SPECIFICATION.md`, `docs/DATA08_SHARED_DATASET_V1_REPORT.md` | Đặc tả Dataset V1, SHA-256 checksums, hướng dẫn truy cập cho 4 thành viên |
+| 8 | `docs/EXPERIMENT_PROTOCOL.md`, `docs/COLAB_GUIDE.md` | Quy chuẩn chia run thực nghiệm (`EXP-01..`), chống leakage test set, quy tắc làm việc trên Colab |
+| 9 | `configs/base.yaml`, `configs/dataset.yaml`, `configs/models/*.yaml` | Seed `42`, hợp đồng ảnh/nhãn, training/checkpoint defaults, cấu hình `mobilenetv3_small.yaml` (`weights: null`) |
+| 10 | `src/data/{dataloader,dataset,augmentation,release_validation}.py`, `notebooks/environment_setup.py` | API dữ liệu & setup đã hoàn thiện để tích hợp với `src/models/` và `src/training/` |
+| 11 | `src/training/{__init__,trainer,optimizer,scheduler,checkpoint,early_stopping}.py`, `src/utils/{config,seed,device,logger}.py`, `scripts/train.py`, `tests/test_{training,checkpoint}.py` | Skeleton pipeline huấn luyện dùng chung cho `TRAIN-01..06` (#9–#14, vừa giao `@rishimataro`) |
+| 12 | `src/models/mobilenetv3/{__init__,blocks,layers,model}.py`, `src/models/registry.py`, `tests/test_models.py` | Skeleton kiến trúc `MNV-01` (#40, `@rishimataro`) và registry (`@nguyenthuylinh05`) |
+| 13 | `docs/research/mobilenetv3.md`, `GITHUB_ISSUE_IMPORT_REPORT.md`, `docs/GITHUB_ENVIRONMENT_ISSUE_ADDENDUM_REPORT.md` | Tham khảo nghiên cứu MobileNetV3-Small và bảng issue/assignee/dependency gốc (trước khi `#9–#14` chuyển sang `@rishimataro`) |
+| 14 | `.github/workflows/ci.yml`, `.github/CODEOWNERS`, `pyproject.toml`, `scripts/check_scaffold.py` | Quy chuẩn Ruff (`E4,E7,E9,F,I`, line-length 100, py311), notebook clear outputs, CODEOWNERS review routing |
 
-Không có server API/database schema cần đọc. Không giả định agents/skills/hooks của ECC plugin là source dự án.
+*Lưu ý:* `CLAUDE.md` và thư mục `docs/HIRAGANA_GITHUB_ISSUE_PACK_v1.0/` không tồn tại trong repo local; dùng `GITHUB_ISSUE_IMPORT_REPORT.md`, `docs/GITHUB_ENVIRONMENT_ISSUE_ADDENDUM_REPORT.md` và GitHub Issues trực tiếp để tra cứu.
 
-## 11. Checklist công việc còn lại theo dependency
+---
 
-Các ID là issue đã có, không tạo issue mới từ bảng này. Priority và dependency đã đọc lại từ GitHub. DoD chung: AC có evidence, test/review phù hợp, tích hợp đúng đích nếu có code, docs/handoff cập nhật; không bỏ qua blocker bắt buộc.
+## 7. Quy trình làm việc
 
-| ID / owner / ưu tiên | Trạng thái | Mục tiêu / dependency | File/module và hướng triển khai | Acceptance Criteria / DoD riêng |
-|---|---|---|---|---|
-| DATA-01 #1 /TV04/P0 | PR #66 đã MERGED (`a4b3afe`), Issue OPEN / In progress | Nghiệm thu nguồn PNG; không dependency task | Report/provenance/snapshot; bổ sung nguồn/converter/terms và xác nhận reviewer | Verify code/data và giới hạn, reviewer xác nhận; không tự đóng khi còn thiếu provenance |
-| DATA-02 #2 /TV04/P0 | PR [#67](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/67) OPEN vào `develop` (`8cb18bd`, CI SUCCESS) | Clean/mapping; DATA-01 | `src/data/label_mapping.py`, `src/data/cleaning.py`, `data/manifests/label_mapping.json`, `tests/test_{label_mapping,cleaning}.py` | Đã đạt đủ AC kỹ thuật; chờ thành viên khác author review & squash-merge vào `develop` trước khi Done |
-| DATA-03 #3 /TV04/P0 | Code/tests/notebook/figures hoàn tất trên `feature/data-03-eda`; chờ commit/PR | EDA; DATA-01,02 | `src/data/eda.py`, `tests/test_eda.py`, `notebooks/01_dataset_eda.ipynb`, [DATA03_EDA_REPORT.md](docs/DATA03_EDA_REPORT.md) | Tổng cột biểu đồ = `16.100` dòng manifest sạch, đủ 46 lớp (`seed=42`), nhận xét polarity/nét/cặp dễ nhầm dựa trên dữ liệu thật; cần PR + review trước khi Done |
-| DATA-04 #4 /TV04/P0 | Project In progress; sẵn sàng bắt đầu tiếp theo | Preprocess; DATA-02 | `src/data/preprocessing.py`, `tests/test_preprocessing.py`; raw bất biến | Polarity `bright_foreground_on_dark_background`, resize/pad `64×63 → 64×64`, RGB 3 kênh, tensor float32/normalization thống nhất train/eval/inference |
-| DATA-05 #5 /TV04/P0 | Project In progress; chặn writer/protocol | Shared split; DATA-02,04 | `src/data/split.py`, manifests/config; không đoán writer | Seed42 tái lập, không duplicate/writer leakage, hashes/class coverage, protocol/tỷ lệ được xác nhận |
-| DATA-06 #6 /TV04/P0 | Skeleton | Augmentation; DATA-04,05 | `src/data/augmentation.py`, tests/preview | Train-only/bảo toàn nhãn; không flip hoặc random val/test; config/evidence |
-| DATA-07 #7 /TV04/P0 | Skeleton | Dataset/loader; DATA-04,05 | `src/data/dataset.py`, `dataloader.py`, tests | BCHW/long/range, seed workers/shuffle train, path/image errors; không split trong notebook |
-| DATA-08 #8 /TV04/P0 | Chưa bắt đầu | Shared dataset V1; DATA-03,05,06,07 | Config/mapping/manifests/docs/integration fixture | Đóng băng version/hashes/API, provenance; bên nhận kiểm tra được |
-| ENV01/02/03 #63..65 /TV03,TV01,ALL/P0 | User báo ENV01 xong, live Ready | Đối chiếu evidence với owners (`@TruyenThanhhhh`, `@nguyenthuylinh05`), không làm lại ENV-01; ENV03 cần ENV01/02 | Setup/Colab guide/preflight logs | Log runtime/package/device/storage từng người và blockers; không auto-Done |
+1. **Tiếp nhận & kiểm tra trước:** đọc issue mục tiêu trên GitHub (`gh issue view <N>`), xác minh `git status --short --branch`, nhánh `develop`/`main` và các file liên quan. Không code đè sang module thuộc owner khác nếu chưa thống nhất qua issue/review.
+2. **Lập kế hoạch:** với task phức tạp, viết ngắn gọn plan vào `docs/superpowers/plans/YYYY-MM-DD-<task-slug>.md` trước khi viết code.
+3. **Phát triển theo TDD:** viết unit/contract test thất bại trước (**RED**), triển khai tối thiểu đạt chuẩn (**GREEN**), refactor sạch không trùng lặp logic; validate boundary input, tạo config object mới thay vì mutate dict dùng chung.
+4. **Kiểm thử & kiểm tra chất lượng:** chạy `scripts/check_scaffold.py`, `compileall`, `ruff check .`, `ruff format --check`, `pytest` (với PyTorch tests: ghi rõ đã chạy trên môi trường có `torch` hay bị skip ở `.venv`/CI), `git diff --check`. Mục tiêu coverage ≥ 80% cho code đã triển khai.
+5. **Quản lý Git:** luôn tách nhánh mới từ `develop` mới nhất (`feature/<task-id>-<slug>` hoặc `fix/...`), **không** code trực tiếp trên `main`/`develop`, **không** dùng `git add .`, **không** commit data/checkpoints/weights/output notebook; chỉ commit, push hoặc merge khi người dùng yêu cầu rõ.
+6. **Không tự ý thao tác ngoài phạm vi:** không tự đóng Issue, không sửa trạng thái Project, không đổi branch protection hay permissions trên GitHub nếu chưa được giao.
 
-TRAIN-01..06, RES/VGG/DEN/MNV-01..07, EVAL-01..06, INT-01..06, FINAL-01..08 tiếp tục theo issue gốc/owner; không làm thay người khác vì thấy skeleton. Có thể research/test/API song song, chưa nghiệm thu trước dependency. Sau data, rishimataro còn MNV tasks, nhưng chưa full train khi pipeline/dataset chưa sẵn.
+---
 
-Việc Gitflow admin còn lại: cấu hình branch protection trên GitHub cho `main` và `develop` theo [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md) (PR + 1 approval khác author + check `scaffold`, chống force push; không bật strict freshness trên `main`, có thể bật trên `develop`).
+## 8. Danh sách công việc tiếp theo (rút gọn theo dependency & ownership)
 
-## 12. Hành động tiếp theo từ điểm dừng hiện tại
+| Task ID / Issue | Owner | Trạng thái | Priority | Dependency | Module / File liên quan | Mục tiêu & AC / DoD chính |
+|---|---|---|---|---|---|---|
+| `ENV-01`, `ENV-02`, `ENV-03` (#63, #64, #65) | TV03, TV01, ALL | `OPEN` | P0 | `ENV-01`/`02` → `ENV-03` | `notebooks/environment_setup.py`, `docs/COLAB_GUIDE.md`, `docs/environment.md` | Test bản `09a1383` trên Colab T4 GPU thật; lưu log provenance đủ 4 thành viên + xác nhận batch `release_validation --backend torch` |
+| `TRAIN-01` (#9) | `@rishimataro` *(chuyển từ `@Mintori09`)* | `OPEN` | P0 | `DATA-07`, `DATA-08` | `src/training/trainer.py`, `tests/test_training.py` | `train_one_epoch` & `validate` (`model.eval()`, `torch.no_grad()`), trung bình theo số mẫu, không chạm `test` loader |
+| `TRAIN-02` (#10) | `@rishimataro` *(chuyển từ `@Mintori09`)* | `OPEN` | P0 | `DATA-07`, `DATA-08` | `src/utils/{config,seed,device}.py`, `src/training/optimizer.py`, `configs/base.yaml` | Load/merge YAML không mutate config gốc, validate, `Adam` + `CrossEntropyLoss`, device CPU/CUDA, lưu resolved config |
+| `TRAIN-03` (#11) | `@rishimataro` *(chuyển từ `@Mintori09`)* | `OPEN` | P0 | `#9`, `#10` | `src/training/checkpoint.py`, `tests/test_checkpoint.py` | Lưu `best`/`last` atomic theo `run_id`, ghi `state_dict`, optimizer, epoch, `val_loss`, dataset/split version, mapping ref, seed |
+| `TRAIN-04` (#12) | `@rishimataro` *(chuyển từ `@Mintori09`)* | `OPEN` | P0 | `#9`, `#10` | `src/training/early_stopping.py`, `src/utils/logger.py` | Early stopping theo `val_loss` (`patience`/`min_delta`), ghi `history.csv` + stop reason, giữ nguyên `best` checkpoint |
+| `TRAIN-05` (#13) | `@rishimataro` *(chuyển từ `@Mintori09`)* | `OPEN` | P1 | `#11` | `src/training/{checkpoint,trainer}.py` | Resume từ `last` checkpoint (model/optimizer/epoch/best metric), append `history.csv` không trùng dòng |
+| `TRAIN-06` (#14) | `@rishimataro` *(chuyển từ `@Mintori09`)* | `OPEN` | P0 | `#9`, `#10`, `#11`, `#12` | `scripts/train.py`, `tests/test_{training,checkpoint}.py` | CLI train dùng chung: smoke test 1 epoch sinh đủ `best`/`last`/`history.csv`/resolved config; không dùng `test` split |
+| `MNV-01..02` (#40, #41) | TV04 (`@rishimataro`) | `OPEN` | P0 | Không (`MNV-01` độc lập) | `src/models/mobilenetv3/{blocks,layers,model}.py`, `configs/models/mobilenetv3_small.yaml`, `tests/test_models.py` | Tự cài inverted residual + SE + hard-swish/ReLU (`weights=None`), `build_model(num_classes=46)` trả logits `(B, 46)`, không Softmax; test shape/param/no-NaN pass |
+| `RES-01..02`, `VGG-01..02`, `DEN-01..02` (#15–#16, #22–#23, #29–#30) | TV01, TV02, TV03 | `OPEN` | P0 | Không (mỗi architecture độc lập) | `src/models/{resnet18,vgg16,densenet121}/*`, `configs/models/*.yaml` | Implement & test từng kiến trúc scratch (`build_model(num_classes=46)`, logits `(B, 46)`) |
+| `INT-01` (#21 / registry) | TV01 (`@nguyenthuylinh05`) | `OPEN` | P0 | `*-01` các model | `src/models/registry.py` | Factory ánh xạ tên model → `build_model`, từ chối tên lạ |
+| `MNV-03..07`, `RES/VGG/DEN-03..07` | TV04, TV01–TV03 | `OPEN` | P0 | `MNV-01/02` + `TRAIN-01..06` + `EVAL-*` | `notebooks/models/*.ipynb`, `experiments/` | Tích hợp shared data/train loop, train baseline (`EXP-01`), ablation/HP, error analysis, export & report |
+| `EVAL-01..06` (#47–#49, …) | TV03 (`@TruyenThanhhhh`) | `OPEN` | P0 | Trained checkpoints | `src/evaluation/*`, `scripts/{evaluate,compare_models}.py`, `notebooks/07_model_comparison.ipynb` | Accuracy, macro P/R/F1, confusion matrix, benchmark 4 model |
+| `INT-02..06` (#50–#54) | TV01 (`@nguyenthuylinh05`) | `OPEN` | P0 | Trained checkpoints + `preprocessing.py` | `src/inference/predictor.py`, `scripts/predict.py`, `demo/`, `notebooks/08_inference_demo.ipynb` | Load checkpoint + mapping, predict ảnh mới, Gradio demo |
+| `FINAL-01..08` (#55–#62) | TV04..TV01, ALL | `OPEN` | P0 | Các phase trước | `notebooks/09_final_report.ipynb`, `docs/` | Báo cáo dữ liệu (`FINAL-01` thuộc TV04), training, so sánh, demo, notebook & thuyết trình tổng hợp |
 
-1. Khi được giao commit/push `DATA-08 (#8)`: stage tường minh `src/data/release_validation.py`, `tests/test_dataset.py`, `configs/dataset.yaml`, `data/manifests/dataset_v1_release.json`, docs và `HANDOFF.md`, commit `feat: DATA-08 validate and release shared dataset V1`, push và mở PR vào `develop` (`Refs #8`).
-2. Phối hợp TV01–TV03 xác nhận truy cập và load thành công batch PyTorch trên Colab (`ENV-01`/`ENV-03`) trước khi đóng Issue #8.
+---
 
-Lệnh chỉ đọc kiểm tra nhanh trạng thái hiện tại:
+## 9. Hành động tiếp theo ngay lập tức
+
+1. **Review & kiểm chứng CI cho 2 PR đang mở vào `develop`:**
+   - **PR #91 (`feature/training-pipeline` `d04afc3` → `develop`):** `TRAIN-01..06` (#9–#14); mời `@Mintori09` review (theo `.github/CODEOWNERS` `/src/training/` và `/scripts/train.py`).
+   - **PR `MNV-01` (`feature/mnv-01-architecture` → `develop`):** `MNV-01` (#40) + `docs/research/mobilenetv3.md` + `docs/ARCHITECTURE.md` + `HANDOFF.md`; mời `@nguyenthuylinh05` / `@TruyenThanhhhh` / `@Mintori09` review.
+2. **Kiểm chứng trên Google Colab (T4 GPU / môi trường có PyTorch):**
+   - Chạy `pytest tests/test_models.py tests/test_training.py tests/test_checkpoint.py -v` trên runtime có `torch` để xác nhận 5 test đang bị skip ở `.venv` (`train_one_epoch`, `validate`, `fit` smoke run, `checkpoint` round-trip, `resume`, `MobileNetV3Small` forward/backward) pass thật.
+   - Chạy 2 cell đối chiếu `ENV-01/03` trên `09a1383` (`setup_environment(model_name="mobilenetv3", require_team_drive=True)` + `release_validation --verify-all-images --backend torch`) và chạy thử 1 epoch `python -m scripts.train --model-config configs/models/mobilenetv3_small.yaml --epochs 1 --max-batches 4` trên Colab để ghi bằng chứng GPU vào PR/Issue `#9–#14` và `#40`.
+3. **Kế tiếp sau khi `TRAIN-*` và `MNV-01` được merge:**
+   - Mở khóa `MNV-02..07` (#41–#46) cho TV04, `INT-01` (`src/models/registry.py`) cho `@nguyenthuylinh05`, và `RES/VGG/DEN-01..03` cho TV01–TV03.
+
+---
+
+## 10. Quy trình sau khi hoàn thành một task
+
+1. Đối chiếu toàn bộ yêu cầu và Acceptance Criteria trong GitHub Issue tương ứng (không tự đánh dấu Done khi thiếu bằng chứng thực tế).
+2. Chạy đầy đủ kiểm tra liên quan: `scripts/check_scaffold.py`, `compileall`, `ruff check .`, `ruff format --check`, `pytest` + coverage đúng scope, `git diff --check`.
+3. Kiểm tra hồi quy và tác động chéo tới module khác (đặc biệt hợp đồng `(B, 3, 64, 64)` / `num_classes=46` / `torch.long`).
+4. Rà soát diff để đảm bảo không có file thừa, debug print, đường dẫn tuyệt đối, credentials hoặc artifact lớn.
+5. Cập nhật tài liệu kiến trúc/báo cáo liên quan (`docs/ARCHITECTURE.md`, báo cáo task nếu có).
+6. Chỉ khi được người dùng giao rõ mới stage tường minh theo file, commit theo format `<type>: <TASK-ID> <mô tả>`, push nhánh `feature/*` và mở PR vào `develop` với `Refs #N`.
+7. Cập nhật `HANDOFF.md` phản ánh điểm dừng và số liệu xác minh mới nhất.
+8. Xác định rõ task kế tiếp hoặc blocker (ví dụ thiếu Torch ở CI/local) trước khi kết thúc hoặc chuyển tiếp.
+
+---
+
+## 11. Các lưu ý và rủi ro
+
+- **Môi trường `.venv` local & CI chưa cài `torch` và `numpy`:** mọi code/test trong `src/models/` và `src/training/` nếu import `torch` ở top-level mà không kiểm tra `importlib.util.find_spec("torch")` sẽ làm `pytest` trong `.venv` và GitHub Actions CI (chỉ cài `ruff pyyaml pytest pytest-cov pillow`) bị lỗi collection.
+- **Chưa chạy Colab runtime thật sau PR #88:** logic `ensure_clean_dataset()`, `_pack_directory_to_zip()`, và `release_validation --backend torch` mới được kiểm chứng bằng unit/integration tests trên Windows + real 16.100 PNG via `DeterministicDataLoader`; cần 1 lượt chạy thực tế trên Colab GPU để xác nhận `drive_clean_zip` tạo và bung trơn tru trên Google Drive.
+- **Dùng chung thư mục `<drive_root>` trên Drive nhóm:** vì code Git + data nằm chung trong `Bài tập nhóm/hiragana-handwriting-recognition`, các thành viên chạy Colab từ `main` không nên checkout nhánh cá nhân hoặc sửa file code trực tiếp trong thư mục dùng chung của nhóm khi người khác đang chạy song song.
+- **Lệch metadata ownership giữa live GitHub và tài liệu/CODEOWNERS:** trên live GitHub, 6 issue `TRAIN-01..06` (#9–#14) đã được chuyển assignee từ `@Mintori09` sang `@rishimataro` (và `Mintori09` còn giữ `VGG-01..07` + `FINAL-02` + shared), nhưng body cũ của issue #9–#14, `docs/TEAM_WORKFLOW.md` và `.github/CODEOWNERS` (dòng 30–36: `/src/training/`, `/src/utils/config.py`, `/src/utils/seed.py`, `/scripts/train.py`, `/tests/test_training.py`, `/tests/test_checkpoint.py`) vẫn ghi `@Mintori09` / TV02. Cần phối hợp `@Mintori09` review hoặc cập nhật `CODEOWNERS`/`TEAM_WORKFLOW.md` khi có thống nhất.
+- **Technical debt lịch sử chưa ảnh hưởng ngay nhưng cần lưu ý:** một số notebook model cũ (`03_resnet18.ipynb`, `04_vgg16.ipynb`, `05_densenet121.ipynb`) vẫn dùng `!wget -q -O environment_setup.py ...` cũ hoặc `setup_environment()` chưa truyền `model_name`; khi triển khai `MNV-03`/`RES-03`/`VGG-03`/`DEN-03` cần đồng bộ theo mẫu mới (`/tmp/environment_setup.py` + `model_name=...`).
+- **Branch protection trên GitHub:** cần admin cấu hình bảo vệ nhánh `main` và `develop` theo `docs/GIT_WORKFLOW.md` (hiện vẫn merge được trực tiếp nếu không bật rule).
+
+---
+
+## 12. Thông tin khôi phục môi trường làm việc
+
+### Môi trường Local (Windows)
+- Interpreter đã xác minh: `.venv/Scripts/python.exe` (Python `3.13.5`, Pillow `13.0.0`, pytest `9.2.0`, pytest-cov `7.1.0`, Ruff `0.17.7`, PyYAML `6.0.4`). CI dùng Ubuntu Python `3.11`.
+- Lệnh kiểm tra nhanh tại repository root:
 
 ```powershell
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 git status --short --branch
-git ls-remote --heads origin
-.venv/Scripts/python.exe scripts/check_scaffold.py
-.venv/Scripts/python.exe -m ruff check .
-```
-
-Chỉ fetch/pull/switch khi hiểu rõ thay đổi chưa commit và được giao thao tác branch. Không reset/clean/stash-drop để tạo trạng thái sạch giả.
-
-## 13. Quy trình làm việc và sau mỗi task
-
-Kế thừa GIT_WORKFLOW/TEAM_WORKFLOW/CONTRIBUTING, không lập quy trình mâu thuẫn:
-
-1. Nhận đúng Task ID/owner/scope, đọc AC/dependency/diff. Tìm trong repo/connected sources trước hỏi thông tin thiếu.
-2. Plan trước thay đổi phức tạp, agent chuyên trách khi công cụ/chỉ dẫn áp dụng yêu cầu. Giao ownership rõ, nhắc không revert người khác. Nếu thiếu công cụ, báo giới hạn; không giả có review độc lập.
-3. TDD RED→GREEN→refactor, object mới thay mutate config chung. Không abstraction/code dư hoặc test giả cho tài liệu.
-4. Rà AC, unit/integration/E2E fixture, toàn suite/lint/integrity/coverage đúng scope. Phân biệt CPU/GPU/full training; ghi errors/skips/phần chưa chạy.
-5. Review correctness/security, sửa CRITICAL/HIGH; regression, diff ngoài scope, secrets/data/file lớn. Trước commit audit dependencies thực có công cụ và đọc staged diff.
-6. Cập nhật docs/evidence/handoff; task status chỉ theo bằng chứng và quyền giao. Không đổi owner/lịch/priority hoặc Done khi còn AC bắt buộc.
-7. Khi được phép: stage từng file/hunk, conventional commit có Task ID, push feature/PR đúng base. Không git add . gộp userfiles, không auto-merge/force push/sửa quyền.
-8. Nêu điểm dừng/task kế tiếp; tiếp tục nếu trong scope đã giao, không cần xác nhận khác. Phiên bàn giao hiện tại không commit/push hoặc làm task còn lại.
-
-Công cụ dùng được: PowerShell/Git/gh, Python venv, uv binary thật, pytest/pytest-cov/Ruff/PyYAML/Pillow; Drive connector chỉ đọc và web xác minh nguồn. Skill phù hợp nếu có: writing-plans, test-driven-development, systematic-debugging, verification-before-completion. Không giả Anigravity có cùng plugin/skill. `.codex/config.toml`/`.agents/skills` chưa xác minh có trong repo, không tự copy global ECC config vào project.
-
-## 14. Khôi phục môi trường và kiểm tra
-
-Venv `.venv/Scripts/python.exe` hiện có Python3.13.5; Pillow13.0.0, pytest9.2.0, pytest-cov7.1.0, Coverage7.18.0, Ruff0.17.7, PyYAML6.0.4, pip-audit2.10.1. Torch/Torchvision/NumPy chưa cài trong venv PNG này. CI Python3.11. Đây là versions đã dùng kiểm chứng, không phải lock training.
-
-Từ root, dùng venv hiện có:
-
-```powershell
-.venv/Scripts/python.exe --version
-.venv/Scripts/python.exe -m ruff check .
 .venv/Scripts/python.exe scripts/check_scaffold.py
 .venv/Scripts/python.exe -m compileall -q src scripts tests notebooks/environment_setup.py
-.venv/Scripts/python.exe -m scripts.prepare_dataset --help
+.venv/Scripts/python.exe -m ruff check .
+.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider --basetemp "artifacts/logs/pytest-$([guid]::NewGuid().ToString('N'))" --cov=src.data --cov-report=term-missing --cov-fail-under=80
 ```
 
-Nếu PATH không có Python, binary đã xác minh:
+- Kết quả chạy xác minh thực tế trên `.venv` (Python `3.13.5`, không có `torch`): `check_scaffold.py` pass (`141` files), `compileall` pass, `ruff check .` pass (`0` lỗi), `ruff format --check` pass (`18` files mới/sửa), `git diff --check` pass, `pytest` tổng hợp **`128 passed, 7 skipped`** (coverage **`88.90%`** cho `src.data`, `src.utils.config`, `src.utils.logger`, `src.training.early_stopping`; 7 skip gồm 5 PyTorch tests của `TRAIN/MNV`, 1 PyTorch test `DATA-07` và 1 skeleton `test_inference.py`).
 
-- `C:/Users/NGOCTHAO/AppData/Roaming/uv/python/cpython-3.13.5-windows-x86_64-none/python.exe`.
-- `C:/Users/NGOCTHAO/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv.exe`.
+### Môi trường Google Colab (PyTorch GPU + Drive nhóm)
+```python
+!wget -q -O /tmp/environment_setup.py \
+  https://raw.githubusercontent.com/rishimataro/hiragana-handwriting-recognition/main/notebooks/environment_setup.py
 
-Máy nhận thiếu venv: kiểm tra interpreter Python>=3.11, tạo venv riêng rồi cài tối thiểu Pillow/PyYAML/pytest/pytest-cov/Ruff cho DATA-02. Full requirements-dev kéo cả Torch; chỉ cài khi cần và đã chọn cặp Torch/Torchvision theo ENV-01. Không sửa Python hệ thống/hạ Colab packages tùy tiện. Không database/service cần khởi động.
+import importlib.util
+spec = importlib.util.spec_from_file_location("environment_setup", "/tmp/environment_setup.py")
+environment_setup = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(environment_setup)
 
-Nếu Temp/cache PermissionError, dùng thư mục mới mỗi lần:
-
-```powershell
-$handoffTestRoot = Join-Path (Get-Location) ('artifacts/logs/pytest-' + [guid]::NewGuid().ToString('N'))
-.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider --basetemp $handoffTestRoot --cov=src.data --cov-report=term-missing --cov-fail-under=80 --tb=short
+env = environment_setup.setup_environment(model_name="mobilenetv3", require_team_drive=True)
+PATHS = env["paths"]
 ```
-
-Đo CLI subprocess nếu ignored config còn có: `--cov --cov-config=artifacts/metrics/data01_coveragerc`. Clone mới thiếu file này dùng lệnh CI src.data, không tuyên bố đã đo CLI khi chưa cấu hình subprocess.
-
-Acquisition nếu cần phải output mới, theo DATA_ACQUISITION.md; không rerun chỉ để tái tạo việc đã xong. `.env.example` chỉ mẫu HIRAGANA_DATA_ROOT/HIRAGANA_ARTIFACT_ROOT, chưa loader dotenv/env override; không cần credential thật trong repo.
-
-Artifact ignored không đi theo Git. Snapshot/coverage/audit report/pr-preserved-index.json có local; `artifacts/logs/data01_validate_actual.py` và baseline `artifacts/metrics/data01_raw_before.json` đều đã xác minh tồn tại ở lần kiểm tra cuối. Baseline là bằng chứng local lịch sử, không được tự tạo lại rồi gọi là baseline trước acquisition. Trước chạy script cần kiểm tra file/quyền đọc còn có; clone mới không có chúng. Kiểm tra hiện tại có thể so source_sha256/export sha256 trong manifest và manifest hash trong summary.
-
-## 15. Checklist bàn giao hiện tại
-
-- Đã triển khai và kiểm chứng `DATA-08 (#8)` (`src/data/release_validation.py`, `configs/dataset.yaml`, `data/manifests/dataset_v1_release.json`, `tests/test_dataset.py`, [DATA08_SHARED_DATASET_V1_REPORT.md](docs/DATA08_SHARED_DATASET_V1_REPORT.md)) trên `feature/data-08-release-v1` (chưa commit/push).
-- Không tự xác nhận thay TV01–TV03, không tự đóng Issue và không sửa trạng thái Project hay quyền GitHub.
-- Đã chạy kiểm tra sau cùng: `scripts/check_scaffold.py`, `compileall`, `ruff check .`, `ruff format --check`, `pytest --cov=src.data --cov-fail-under=80` và `git diff --check`.
+Sau đó kiểm chứng full Dataset V1 + batch PyTorch bằng:
+```bash
+!python -m src.data.release_validation --verify-all-images --data-root "{PATHS['clean_dir']}" --backend torch
+```
