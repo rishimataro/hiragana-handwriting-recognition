@@ -20,12 +20,13 @@ Modular Architecture và Separation of Concerns, đủ đơn giản cho nhóm b�
 | `src/data/dataloader.py` | `HiraganaManifestDataset`, `configs/{base,dataset}.yaml`, `DataLoaderConfig` | DataLoader `train` shuffle theo seed; `validation`/`test` không shuffle và không `drop_last` |
 | `src/data/release_validation.py` | `configs/{base,dataset}.yaml`, `data/manifests/*` | Đóng băng metadata Dataset V1, kiểm tra checksum/leakage/coverage và batch end-to-end |
 | `src/models/registry.py` | Tên model, số lớp | Chọn builder, không điều khiển training |
-| Các `models/*/model.py` | `num_classes` và ảnh BCHW | Module xuất logits; hiện builder báo chưa triển khai |
-| `src/training` | Model, loader, resolved config | Training history, checkpoint best/last, early stopping |
+| `src/models/mobilenetv3/*` | `num_classes=46` và ảnh BCHW `(B,3,64,64)` | MobileNetV3-Small tự cài từ đầu (`weights=None`), xuất raw logits `(B,46)` |
+| Các `models/{resnet18,vgg16,densenet121}/model.py` | `num_classes` và ảnh BCHW | Module xuất logits; hiện builder báo chưa triển khai |
+| `src/training` | Model, loader, resolved config | Vòng lặp train/validate (`TRAIN-01`), optimizer/scheduler (`TRAIN-02`), checkpoint atomic & resume (`TRAIN-03/05`), early stopping (`TRAIN-04`) |
 | `src/evaluation` | Model/checkpoint, loader đánh giá | Metrics, confusion matrix, lỗi và benchmark |
 | `src/inference` | Ảnh mới, checkpoint, mapping, preprocessing | Nhãn dự đoán và score theo contract tương lai |
-| `src/utils` | Config, seed, device, dữ liệu hiển thị | Hỗ trợ dùng chung, không chứa logic model |
-| `scripts` | CLI và configuration | Điều phối use case; hiện chỉ scaffold |
+| `src/utils` | Config, seed, device, logger, dữ liệu hiển thị | Merge/validate YAML không mutate (`config.py`), RNG policy (`seed.py`), CPU/CUDA (`device.py`), `history.csv`/metadata (`logger.py`) |
+| `scripts` | CLI và configuration | `prepare_dataset.py` (DATA-01..05) và `train.py` (`TRAIN-06`); `evaluate`/`compare_models`/`predict` còn scaffold |
 | `notebooks` | Shared API và artifact thực | EDA, thuật toán, biểu đồ và báo cáo tái lập |
 
 Luồng phụ thuộc: scripts/notebooks → shared engines/data/model registry → utilities và configuration. Model không import training/evaluation hoặc model khác. Notebook không sao chép vòng lặp train hay tự chia dữ liệu. Checkpoint management tách khỏi kiến trúc model.
@@ -43,11 +44,11 @@ def build_model(num_classes: int = 46):
     """Trả model train from scratch khi được triển khai."""
 ```
 
-Input `(B,3,H,W)`, output logits `(B,num_classes)`; baseline 46 lớp. Không pretrained weights, Softmax trước CrossEntropyLoss, hard-code GPU/path hoặc training logic trong architecture. Registry chỉ chọn builder; blocks/layers riêng từng model không tạo phụ thuộc chéo. Cả bốn builder hiện là skeleton với `NotImplementedError`.
+Input `(B,3,H,W)`, output logits `(B,num_classes)`; baseline 46 lớp. Không pretrained weights, Softmax trước CrossEntropyLoss, hard-code GPU/path hoặc training logic trong architecture. Registry chỉ chọn builder; blocks/layers riêng từng model không tạo phụ thuộc chéo. `mobilenetv3` đã triển khai `build_model` (`MNV-01`); `resnet18`, `vgg16`, `densenet121` hiện vẫn là skeleton với `NotImplementedError`.
 
 ## Cấu hình và lưu trữ
 
-`configs/base.yaml` sở hữu dimensions, class count, seed và training/evaluation defaults. `configs/dataset.yaml` sở hữu dataset paths, split, preprocessing và augmentation. Config model chỉ chọn tên, variant và `weights: null`; tránh khai báo mâu thuẫn. Loader/resolution/validation được triển khai ở giai đoạn sau; không giả định config inheritance tự hoạt động.
+`configs/base.yaml` sở hữu dimensions, class count, seed và training/evaluation defaults. `configs/dataset.yaml` sở hữu dataset paths, split, preprocessing và augmentation. Config model chỉ chọn tên, variant và `weights: null`; tránh khai báo mâu thuẫn. Loader/merge/validation dùng chung được triển khai tại `src/utils/config.py` (`TRAIN-02`), ghép rõ theo thứ tự `base -> dataset -> model -> experiment -> overrides` và không tự ghi đè cấu hình nguồn.
 
 Raw/processed tại local hoặc Drive; manifests và mapping nhỏ chỉ commit nếu điều kiện phân phối cho phép. `artifacts/` chứa checkpoints/models/metrics/figures/logs ngoài Git; `experiments/configs/` chứa thiết kế run nhỏ. Không lưu credentials hoặc đường dẫn cá nhân vào mã nguồn. Mỗi run lưu resolved config, dataset/mapping/split hash, source commit, environment và seed.
 
