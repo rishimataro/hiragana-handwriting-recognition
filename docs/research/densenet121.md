@@ -33,19 +33,18 @@ Mạng giữ nguyên cấu hình chuẩn `(6, 12, 24, 16)` với 5 bước giả
 2. Lớp phân loại đầu ra `num_classes=46` (46 ký tự Hiragana cơ bản theo Gojūon mapping) trả về **raw logits** `(B, 46)` cho `nn.CrossEntropyLoss` (không dùng Softmax trong `forward`).
 3. Không dùng pretrained weights (`configs/models/densenet121.yaml`: `weights: null`, `growth_rate: 32`, `drop_rate: 0.0`).
 
-## Trạng thái kiểm chứng
+## Trạng thái kiểm chứng (`DEN-01..07`)
 
+- **Môi trường Colab đã kiểm chứng:** Python `3.13.18`, PyTorch `2.14.1+cu130`, TorchVision `0.29.1+cu130`, CUDA `13.0`, GPU `Tesla T4` (`14.56 GB VRAM`), `SEED=42`.
 - **Kiến trúc, cấu hình & notebook (`DEN-01..03`):** Đã triển khai `src/models/densenet121/{blocks,model,__init__}.py`, `tests/test_densenet121.py`, `experiments/configs/densenet121_exp01..05*.yaml`, và `notebooks/models/05_densenet121.ipynb`.
-- **Kiểm thử tự động:**
-  - `python scripts/check_scaffold.py`: pass (`0` lỗi).
-  - `python -m ruff check .` & `ruff format --check`: pass.
+- **Kiểm thử tự động trên Google Colab Tesla T4:**
+  - `python scripts/check_scaffold.py`, `ruff check .`, `ruff format --check`: pass.
   - `pytest tests/test_densenet121.py tests/test_training.py tests/test_checkpoint.py -v`: **`47 passed`** (`0 failed`, `0 skipped`).
-- **Còn chờ giai đoạn đánh giá chính thức:**
-  - `DEN-06` & `DEN-07`: đánh giá chính thức 1 lần duy nhất trên tập `test` (`2,415` ảnh), confusion matrix 46×46 và error analysis thông qua module `src/evaluation/*` (`EVAL-01..06`).
+  - `profile_smoke_step(batch_size=32, steps=10)` (training forward+backward): `7,001,006` tham số (100% trainable), `mean_step_seconds = 0.241978s`, `peak_cuda_memory_mb = 442.912 MB`.
 
-## Kết quả thực nghiệm trên Google Colab T4 GPU (`DEN-04..05`)
+## Kết quả thực nghiệm trên Validation — Google Colab T4 GPU (`DEN-04..05`)
 
-Tất cả các run dùng chung `etl7-hiragana46-clean-v1` (`11,270` train / `2,415` val / `2,415` test, `seed=42`, chỉ chọn cấu hình qua validation, tuyệt đối không chạm tập `test`).
+Tất cả các run dùng chung `etl7-hiragana46-clean-v1` (`11,270` train / `2,415` val / `2,415` test, `seed=42`, chỉ chọn cấu hình qua validation, tuyệt đối không chạm tập `test` trong lúc train/tuning).
 
 | Thí nghiệm | Cấu hình chính | Run ID | Stop / Epochs | Best Val Loss (@ep) | Val Acc tại Best Loss | Max Val Acc (@ep) |
 |---|---|---|---|---|---|---|
@@ -59,11 +58,56 @@ Tất cả các run dùng chung `etl7-hiragana46-clean-v1` (`11,270` train / `2,
 
 ### Phân tích & Quyết định chốt cấu hình trên Validation (`DEN-05` → `DEN-06`)
 
-- **Cấu hình được chọn:** **`EXP-04`** (`experiments/configs/densenet121_exp04_adamw_cosine.yaml`, run `densenet121_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261213-1042`).
-- **Nhận xét từ chuỗi thí nghiệm:**
+- **Cấu hình được khóa (frozen) trước khi đánh giá test:** **`EXP-04`** (`experiments/configs/densenet121_exp04_adamw_cosine.yaml`, run `densenet121_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261213-1042`, `best_epoch=28`).
+- **Lý do chọn `EXP-04`:**
   1. Ở baseline (`EXP-01`, Adam `lr=0.001` cố định), DenseNet-121 hội tụ nhanh nhưng xuất hiện dao động `val_loss` ở nửa sau (`ep 15..19`), dừng sớm tại `ep 19` (`best_val_loss=0.0180`, `99.46%`).
-  2. Giảm `lr` xuống `0.0003` (`EXP-02`) giúp giảm `val_loss` xuống `0.0163` và tăng độ chính xác lên `99.63%`, chứng tỏ tốc độ học cố định `0.001` là hơi lớn ở giai đoạn tinh chỉnh cuối.
-  3. Kết hợp **`AdamW (weight_decay=0.0005)` + `CosineAnnealingLR` + train-only augmentation (`EXP-04`)** giải quyết triệt để dao động cuối kỳ: `val_loss` giảm hơn 2 lần so với baseline (`0.0180 → 0.0084`) và `val_accuracy` đạt **`99.83%`** (`2,411 / 2,415` ảnh validation đúng — chỉ sai `4` ảnh).
-  4. Thêm `label_smoothing=0.05` (`EXP-05`) đạt `99.75%` (kém `EXP-04` 2 ảnh), đồng thời `EXP-04` giữ nguyên `loss: cross_entropy` (`label_smoothing=0.0`, `batch_size=32`), đồng nhất 100% hợp đồng hàm loss khởi đầu với các mô hình còn lại.
-- **Checkpoint sẵn sàng cho đánh giá tập `test` duy nhất (`EVAL`):**
-  `artifacts/densenet121/checkpoints/densenet121_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261213-1042/best.pt`
+  2. Giảm `lr` xuống `0.0003` (`EXP-02`) giảm `val_loss` xuống `0.0163` (`99.63%`), cho thấy tốc độ học cố định `0.001` hơi lớn ở giai đoạn tinh chỉnh cuối.
+  3. Kết hợp **`AdamW (weight_decay=0.0005)` + `CosineAnnealingLR` + train-only augmentation (`EXP-04`)** loại bỏ dao động cuối kỳ: `val_loss` giảm hơn 2 lần so với baseline (`0.0180 → 0.0084`) và `val_accuracy` đạt **`99.83%`** (`2,411 / 2,415` ảnh validation đúng — chỉ sai `4` ảnh).
+  4. `EXP-05` (`label_smoothing=0.05`) đạt `99.75%` (kém `EXP-04` 2 ảnh), đồng thời `EXP-04` giữ nguyên `loss: cross_entropy` (`label_smoothing=0.0`, `batch_size=32`), đồng nhất 100% hợp đồng hàm loss khởi đầu với các mô hình còn lại.
+
+## Kết quả đánh giá chính thức trên tập Test & Phân tích lỗi (`DEN-06`, `DEN-07`)
+
+Đánh giá **1 lần duy nhất** trên tập `test.csv` đã đóng băng (`2,415` ảnh, `shuffle=False`, `drop_last=False`, không augmentation) bằng shared evaluation CLI `python -m scripts.evaluate` (`EVAL-01..04`, PR #110), không tinh chỉnh lại siêu tham số sau khi xem kết quả test.
+
+### Chỉ số phân loại chính thức (`test`, `N = 2,415`, 46 lớp cố định)
+
+| Metric | Giá trị (tỷ lệ `0–1`) | Giá trị (`%`) | Ghi chú |
+|---|---:|---:|---|
+| **Test Accuracy** | `0.9963` | **`99.63%`** | Đúng `2,406 / 2,415` ảnh (`9` lỗi) |
+| **Test Macro Precision** | `0.9963` | **`99.63%`** | Trung bình đều 46 lớp (`0..45`) |
+| **Test Macro Recall** | `0.9963` | **`99.63%`** | Trung bình đều 46 lớp (`0..45`) |
+| **Test Macro F1** | `0.9963` | **`99.63%`** | Trung bình đều 46 lớp (`0..45`) |
+
+### Phân tích các cặp ký tự nhầm lẫn trên tập Test (toàn bộ `9` lỗi / `8` cặp)
+
+| Nhãn thật | Ký tự thật | Nhãn dự đoán | Ký tự dự đoán | Số lần nhầm | Support lớp thật | Tỷ lệ lỗi trong lớp thật | Tỷ trọng trong tổng lỗi (`9`) |
+|---:|:---:|---:|:---:|---:|---:|---:|---:|
+| `40` | `る` (`ru`) | `42` | `ろ` (`ro`) | `2` | `52` | `3.85%` | `22.22%` |
+| `24` | `の` (`no`) | `33` | `め` (`me`) | `1` | `52` | `1.92%` | `11.11%` |
+| `28` | `へ` (`he`) | `17` | `つ` (`tsu`) | `1` | `52` | `1.92%` | `11.11%` |
+| `34` | `も` (`mo`) | `16` | `ち` (`chi`) | `1` | `52` | `1.92%` | `11.11%` |
+| `36` | `ゆ` (`yu`) | `5` | `か` (`ka`) | `1` | `52` | `1.92%` | `11.11%` |
+| `7` | `く` (`ku`) | `9` | `こ` (`ko`) | `1` | `53` | `1.89%` | `11.11%` |
+| `17` | `つ` (`tsu`) | `38` | `ら` (`ra`) | `1` | `53` | `1.89%` | `11.11%` |
+| `27` | `ふ` (`fu`) | `28` | `へ` (`he`) | `1` | `53` | `1.89%` | `11.11%` |
+
+- **Nhận xét dữ liệu thực tế:** Cặp nhầm lặp lại duy nhất là `る (ru) → ろ (ro)` (`2/9` lỗi), vốn là hai ký tự Hiragana có cấu trúc nét gần như đồng nhất và chỉ khác vòng khép nhỏ ở cuối nét (dễ bị mờ hoặc mất chi tiết khi viết tay nhanh trên ảnh `64×64`). Bảy lỗi còn lại phân tán đơn lẻ (`1` mẫu mỗi cặp) ở các nét cong/góc gần nhau (`の/め`, `へ/つ`, `く/こ`, `も/ち`).
+
+### Benchmark tài nguyên & tốc độ suy luận (`EVAL-04`, Colab Tesla T4 GPU)
+
+| Thông số đo | Giá trị thực tế | Điều kiện đo |
+|---|---:|---|
+| Tổng tham số (100% trainable) | `7,001,006` | `num_classes=46`, `64×64×3` |
+| Dung lượng trọng số thuần (`state_dict`) | `27.2802 MB` | Không gồm optimizer/scheduler state |
+| Dung lượng checkpoint đầy đủ (`best.pt`) | `81.0049 MB` | Gồm model + AdamW + scheduler + RNG state |
+| Median Latency (forward-only, `bs=32`) | `24.9852 ms / batch` (`0.7808 ms / ảnh`) | `float32`, `warmup=10`, `timed_runs=50`, CUDA synced |
+| Throughput suy luận | `1,280.76 ảnh / giây` | Forward-only, không tính tiền xử lý ảnh |
+| Peak CUDA VRAM (suy luận `bs=32`) | `57.1309 MB` | So với `442.912 MB` khi train forward+backward (`bs=32`) |
+
+- **Trade-off kiến trúc:** Cơ chế nối kênh dày đặc (`torch.cat`) giúp DenseNet-121 đạt độ chính xác rất cao (`99.63%` test) chỉ với `7.0M` tham số (`27.28 MB` weights-only), nhưng giữ nhiều feature map trung gian trong quá trình lan truyền ngược nên peak VRAM khi train (`442.91 MB` ở `bs=32`) cao hơn đáng kể so với mô hình nhẹ như MobileNetV3-Small (`103.47 MB`), trong khi VRAM lúc suy luận (`no_grad`) chỉ còn `57.13 MB`.
+
+### Đường dẫn Artifact bàn giao trên Drive nhóm (`DEN-07`)
+
+- **Frozen Best Checkpoint:** `artifacts/densenet121/checkpoints/densenet121_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261213-1042/best.pt`
+- **Training Logs & History:** `artifacts/densenet121/logs/densenet121_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261213-1042/{history.csv,resolved_config.yaml,run_metadata.json,train.log}`
+- **Official Test Evaluation Bundle:** `artifacts/metrics/densenet121_final_test/{metrics.json,per_class_metrics.csv,confusion_matrix.csv,confusion_matrix.json,confusion_matrix.png,confused_pairs.csv,misclassified_samples.csv,error_gallery.png,benchmark.json}`
