@@ -1,1 +1,87 @@
-"""evaluation package; repository scaffolding only."""
+"""Shared evaluation, metrics, confusion matrix, error analysis, benchmark, and comparison APIs."""
+
+from src.evaluation.benchmark import (
+    BENCHMARK_SCHEMA_VERSION,
+    benchmark_inference_latency,
+    count_model_parameters,
+    load_benchmark_json,
+    measure_artifact_sizes,
+    save_benchmark_json,
+)
+from src.evaluation.comparison import (
+    CANONICAL_MODELS,
+    aggregate_model_results,
+    normalize_model_key,
+    render_comparison_markdown,
+    save_comparison_csv,
+    save_comparison_json,
+)
+from src.evaluation.confusion_matrix import (
+    class_axis_labels,
+    compute_confusion_matrix,
+    confusion_matrix_total,
+    extract_confused_pairs,
+    plot_confusion_matrix,
+    save_confusion_matrix_csv,
+    save_confusion_matrix_json,
+    validate_confusion_matrix,
+)
+from src.evaluation.error_analysis import (
+    collect_misclassified_samples,
+    render_error_gallery,
+    save_confused_pairs_csv,
+    save_misclassified_csv,
+    softmax_probabilities,
+    summarize_errors_by_class,
+)
+from src.evaluation.evaluator import evaluate_model
+from src.evaluation.metrics import (
+    METRIC_UNIT,
+    METRICS_SCHEMA_VERSION,
+    build_metrics_payload,
+    compute_classification_metrics,
+    load_metrics_json,
+    save_metrics_json,
+    save_per_class_metrics_csv,
+    validate_classification_inputs,
+    validate_metrics_payload,
+)
+
+__all__ = [
+    "BENCHMARK_SCHEMA_VERSION",
+    "CANONICAL_MODELS",
+    "METRICS_SCHEMA_VERSION",
+    "METRIC_UNIT",
+    "aggregate_model_results",
+    "benchmark_inference_latency",
+    "build_metrics_payload",
+    "class_axis_labels",
+    "collect_misclassified_samples",
+    "compute_classification_metrics",
+    "compute_confusion_matrix",
+    "confusion_matrix_total",
+    "count_model_parameters",
+    "evaluate_model",
+    "extract_confused_pairs",
+    "load_benchmark_json",
+    "load_metrics_json",
+    "measure_artifact_sizes",
+    "normalize_model_key",
+    "plot_confusion_matrix",
+    "render_comparison_markdown",
+    "render_error_gallery",
+    "save_benchmark_json",
+    "save_comparison_csv",
+    "save_comparison_json",
+    "save_confusion_matrix_csv",
+    "save_confusion_matrix_json",
+    "save_confused_pairs_csv",
+    "save_metrics_json",
+    "save_misclassified_csv",
+    "save_per_class_metrics_csv",
+    "softmax_probabilities",
+    "summarize_errors_by_class",
+    "validate_classification_inputs",
+    "validate_confusion_matrix",
+    "validate_metrics_payload",
+]
