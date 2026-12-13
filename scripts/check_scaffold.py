@@ -16,6 +16,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 SCOPES = ("src", "scripts", "tests", "configs", "notebooks", "docs", ".github")
+_NOTEBOOK_SECRET_RE = re.compile(
+    r"(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z\-_]{20,}|hf_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)"
+)
 
 
 def repository_files() -> list[Path]:
@@ -34,8 +37,9 @@ def repository_files() -> list[Path]:
 
 
 def check_notebook(path: Path) -> None:
-    """Validate notebook essentials and reject saved execution results in this scaffold."""
-    notebook = json.loads(path.read_text(encoding="utf-8"))
+    """Validate Jupyter v4 notebook schema, allow saved outputs, and block leaked secrets."""
+    raw_text = path.read_text(encoding="utf-8")
+    notebook = json.loads(raw_text)
     if notebook.get("nbformat") != 4 or not isinstance(notebook.get("cells"), list):
         raise ValueError("Expected a Jupyter v4 notebook with a cells list")
     if not notebook["cells"]:
@@ -45,8 +49,20 @@ def check_notebook(path: Path) -> None:
             raise ValueError("Unknown cell type")
         if "metadata" not in cell or "source" not in cell:
             raise ValueError("Missing cell metadata/source")
-        if cell.get("outputs") or cell.get("execution_count") is not None:
-            raise ValueError("Clear execution outputs before committing scaffold notebooks")
+        if cell.get("cell_type") == "code":
+            if "outputs" in cell and not isinstance(cell["outputs"], list):
+                raise ValueError("Notebook code cell 'outputs' must be a list")
+            exec_count = cell.get("execution_count")
+            if exec_count is not None and (
+                isinstance(exec_count, bool) or not isinstance(exec_count, int) or exec_count < 0
+            ):
+                raise ValueError(
+                    "Notebook code cell 'execution_count' must be a non-negative int or null"
+                )
+    if _NOTEBOOK_SECRET_RE.search(raw_text):
+        raise ValueError(
+            "Potential secret or credential detected in notebook; remove it before committing"
+        )
 
 
 def check_links(path: Path) -> None:

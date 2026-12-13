@@ -137,4 +137,4 @@ python -m ruff check .
 python -m pytest
 ```
 
-*Lưu ý nếu sửa `.ipynb` trên Colab:* nhớ xóa toàn bộ cell outputs (**Edit → Clear all outputs**) trước khi commit để CI không báo lỗi. Sau đó push nhánh và mở Pull Request vào **`develop`** (ghi `Refs #<số-issue>` trong phần mô tả PR). Xem chi tiết tại [GIT_WORKFLOW.md](GIT_WORKFLOW.md).
+*Lưu ý nếu lưu `.ipynb` trực tiếp từ Colab:* có thể giữ nguyên cell outputs kết quả chạy (CI đã cho phép lưu execution outputs), nhưng cần kiểm tra không chứa token/secrets hoặc ảnh dữ liệu thô quá lớn, đồng thời ưu tiên **Save a copy in GitHub** vào **feature branch** rồi mở Pull Request vào **`develop`** (ghi `Refs #<số-issue>` trong phần mô tả PR; tránh lưu đè trực tiếp lên `main`). Xem chi tiết tại [GIT_WORKFLOW.md](GIT_WORKFLOW.md).
