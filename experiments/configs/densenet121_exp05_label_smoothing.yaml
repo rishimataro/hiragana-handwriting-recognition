@@ -1,0 +1,20 @@
+experiment:
+  name: exp05_label_smoothing
+  variant: adamw-cosine-ls005
+  description: "DEN-05 CrossEntropyLoss with label_smoothing=0.05 on top of AdamW + CosineAnnealingLR + aug (batch_size=32)."
+training:
+  epochs: 30
+  learning_rate: 0.001
+  label_smoothing: 0.05
+  optimizer:
+    name: adamw
+    weight_decay: 0.0005
+  scheduler:
+    name: cosine
+    t_max: 30
+    eta_min: 0.00001
+  early_stopping:
+    patience: 8
+dataset:
+  augmentation:
+    enabled: true

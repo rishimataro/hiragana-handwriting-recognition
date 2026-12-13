@@ -1,0 +1,19 @@
+experiment:
+  name: exp04_adamw_cosine
+  variant: adamw-cosine
+  description: "DEN-05 regularization & LR schedule: AdamW (lr=0.001, weight_decay=0.0005), CosineAnnealingLR (t_max=30, eta_min=1e-5), patience=8, train-only aug."
+training:
+  epochs: 30
+  learning_rate: 0.001
+  optimizer:
+    name: adamw
+    weight_decay: 0.0005
+  scheduler:
+    name: cosine
+    t_max: 30
+    eta_min: 0.00001
+  early_stopping:
+    patience: 8
+dataset:
+  augmentation:
+    enabled: true
