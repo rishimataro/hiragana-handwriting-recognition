@@ -106,7 +106,7 @@ Bản `HANDOFF.md` này ghi nhận đầy đủ kết quả chạy thực tế m
 **Không nên lặp lại:**
 - Không dùng `git clone` thẳng vào `<drive_root>` khi đã tồn tại `data/`/`artifacts/`; dùng flow `git init` + `fetch` + `checkout -f -B` đã cài sẵn.
 - Không giải nén `16.800` + `16.100` PNG rời rạc trực tiếp lên `/content/drive` qua Drive FUSE.
-- Không sửa `notebooks/01_dataset_eda.ipynb` hay model notebooks rồi đẩy thẳng lên `main` từ Colab khi chưa xóa cell outputs và chạy `ruff`.
+- Không lưu trực tiếp file `.ipynb` từ Colab lên `main` khi chưa kiểm tra `ruff` hoặc có chứa secrets/token/ảnh dữ liệu thô quá lớn (lưu outputs kết quả chạy hợp lệ hiện đã được phép qua `scripts/check_scaffold.py`).
 - Không dùng `chr(int(code, 16))` cho ánh xạ mã nhãn, không xóa/ghi đè `data/raw/`.
 
 ---
@@ -141,7 +141,7 @@ Bản `HANDOFF.md` này ghi nhận đầy đủ kết quả chạy thực tế m
 | 11 | `src/training/{__init__,trainer,optimizer,scheduler,checkpoint,early_stopping}.py`, `src/utils/{config,seed,device,logger}.py`, `scripts/train.py`, `tests/test_{training,checkpoint}.py` | Skeleton pipeline huấn luyện dùng chung cho `TRAIN-01..06` (#9–#14, vừa giao `@rishimataro`) |
 | 12 | `src/models/mobilenetv3/{__init__,blocks,layers,model}.py`, `src/models/registry.py`, `tests/test_models.py` | Skeleton kiến trúc `MNV-01` (#40, `@rishimataro`) và registry (`@nguyenthuylinh05`) |
 | 13 | `docs/research/mobilenetv3.md`, `GITHUB_ISSUE_IMPORT_REPORT.md`, `docs/GITHUB_ENVIRONMENT_ISSUE_ADDENDUM_REPORT.md` | Tham khảo nghiên cứu MobileNetV3-Small và bảng issue/assignee/dependency gốc (trước khi `#9–#14` chuyển sang `@rishimataro`) |
-| 14 | `.github/workflows/ci.yml`, `.github/CODEOWNERS`, `pyproject.toml`, `scripts/check_scaffold.py` | Quy chuẩn Ruff (`E4,E7,E9,F,I`, line-length 100, py311), notebook clear outputs, CODEOWNERS review routing |
+| 14 | `.github/workflows/ci.yml`, `.github/CODEOWNERS`, `pyproject.toml`, `scripts/check_scaffold.py` | Quy chuẩn Ruff (`E4,E7,E9,F,I`, line-length 100, py311), kiểm tra JSON/secret cho notebook (cho phép giữ outputs chạy thật), CODEOWNERS review routing |
 
 *Lưu ý:* `CLAUDE.md` và thư mục `docs/HIRAGANA_GITHUB_ISSUE_PACK_v1.0/` không tồn tại trong repo local; dùng `GITHUB_ISSUE_IMPORT_REPORT.md`, `docs/GITHUB_ENVIRONMENT_ISSUE_ADDENDUM_REPORT.md` và GitHub Issues trực tiếp để tra cứu.
 
@@ -153,7 +153,7 @@ Bản `HANDOFF.md` này ghi nhận đầy đủ kết quả chạy thực tế m
 2. **Lập kế hoạch:** với task phức tạp, viết ngắn gọn plan vào `docs/superpowers/plans/YYYY-MM-DD-<task-slug>.md` trước khi viết code.
 3. **Phát triển theo TDD:** viết unit/contract test thất bại trước (**RED**), triển khai tối thiểu đạt chuẩn (**GREEN**), refactor sạch không trùng lặp logic; validate boundary input, tạo config object mới thay vì mutate dict dùng chung.
 4. **Kiểm thử & kiểm tra chất lượng:** chạy `scripts/check_scaffold.py`, `compileall`, `ruff check .`, `ruff format --check`, `pytest` (với PyTorch tests: ghi rõ đã chạy trên môi trường có `torch` hay bị skip ở `.venv`/CI), `git diff --check`. Mục tiêu coverage ≥ 80% cho code đã triển khai.
-5. **Quản lý Git:** luôn tách nhánh mới từ `develop` mới nhất (`feature/<task-id>-<slug>` hoặc `fix/...`), **không** code trực tiếp trên `main`/`develop`, **không** dùng `git add .`, **không** commit data/checkpoints/weights/output notebook; chỉ commit, push hoặc merge khi người dùng yêu cầu rõ.
+5. **Quản lý Git:** luôn tách nhánh mới từ `develop` mới nhất (`feature/<task-id>-<slug>` hoặc `fix/...`), **không** code trực tiếp trên `main`/`develop`, **không** dùng `git add .`, **không** commit data/checkpoints/weights/secrets (notebook `.ipynb` được phép giữ cell outputs kết quả chạy thật sau khi kiểm tra không chứa secrets hoặc dữ liệu nhạy cảm); chỉ commit, push hoặc merge khi người dùng yêu cầu rõ.
 6. **Không tự ý thao tác ngoài phạm vi:** không tự đóng Issue, không sửa trạng thái Project, không đổi branch protection hay permissions trên GitHub nếu chưa được giao.
 
 ---
