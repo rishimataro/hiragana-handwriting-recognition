@@ -1,0 +1,13 @@
+experiment:
+  name: exp03_aug
+  variant: baseline-aug
+  description: "DEN-05 train-only augmentation study: Adam lr=0.001, 30 epochs, label-preserving aug enabled."
+training:
+  epochs: 30
+  learning_rate: 0.001
+  optimizer:
+    name: adam
+    weight_decay: 0.0
+dataset:
+  augmentation:
+    enabled: true
