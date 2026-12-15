@@ -1,5 +1,20 @@
 # HANDOFF — Bàn giao dự án Hiragana Handwriting Recognition
 
+## Quyết định và task tiếp theo — ENV-03, ngày 15/12/2026
+
+- Người dùng chốt **giữ EXP-04**, không cần merge vào main. Không train/tuning tiếp, không test EXP-07, không merge/push vào main hoặc đóng #45/#46 thay xác nhận TV01.
+- Đã kiểm tra issue/PR thực tế: các task cá nhân MNV còn review/registry/access, FINAL-01 đã có implementation/report; ENV-03 #65 chưa có báo cáo bốn thành viên. FINAL-05 #59 còn chờ FINAL-02/03/04 #56–#58; không làm module của owner khác để vượt dependency.
+- Tiếp tục phần tổng hợp **ENV-03 #65** của TV04: tạo `docs/environment_readiness.md`, liên kết từ docs/README. Có bốn dòng TV01–TV04 với nguồn và trạng thái rõ, không báo Pass cho người chưa có log. TV04 có output setup/GPU/storage/train/reload thật; TV03 mới có research lịch sử; TV01/TV02 còn pending evidence trong bộ đã đọc.
+- Báo cáo nêu chính xác thiếu log ENV-03 độc lập/common base/synthetic CPU-GPU smoke/probe nhỏ trên Drive. Không chạy lại EDA, dataset pipeline, training hoặc final test để lập report; không tạo metrics/environment log giả. Không sửa helper ENV-01/02 hoặc module shared/owner khác.
+- #63/#64/#65 vẫn OPEN; #17 registry OPEN. Có thêm PR VGG #119 và #117 vào develop; chỉ ghi nhận trạng thái, không review/merge/sửa chúng trong task tài liệu này. ENV-03 vẫn chưa đủ nghiệm thu cho cả nhóm.
+- Nhánh tài liệu `docs/env-03-readiness` từ HEAD `fb0e45c`. Ba file kết quả EXP-07 chưa commit đã được backup và hash tại `artifacts/logs/env03-preserved-exp07-results/` trước khi tách nhánh; giữ nguyên research/notebook và toàn bộ nội dung handoff cũ. Người dùng đã yêu cầu xuất bản riêng ENV-03 trên nhánh này: chỉ commit/push báo cáo, mục lục, hướng dẫn Colab và phần handoff ENV-03; giữ các cập nhật kết quả EXP-07 chưa commit ở working tree, không thay PR #118.
+- Kiểm tra tài liệu: scaffold/local links PASS (166 files), diff-check PASS; 3 ví dụ Python parse hợp lệ, API đã đối chiếu source. Review độc lập không còn HIGH/MED. Không viết test giả cho prose hoặc nhận syntax check là preflight CPU/GPU thành công.
+- Tiếp theo để nghiệm thu ENV-03: các owner xác nhận common base, gửi log preflight/runtime riêng và Drive probe. Đây là xác nhận độc lập, không thể dùng tài khoản/runtime TV04 thay cho người khác. Báo cáo là deliverable chuẩn bị/triage, không tuyên bố hoàn tất ENV-03 hoặc FINAL tasks.
+
+Các mục bên dưới là bàn giao trước ENV-03. Phần kết quả EXP-07 mới còn ở working tree local, không được đưa kèm commit báo cáo ENV-03.
+
+---
+
 ## EXP-07 — xuất bản cấu hình train/validation ngày 15/12/2026
 
 - Người dùng yêu cầu 60 max epochs, cosine T_max=60, patience=10, giữ nguyên các cấu hình khác của EXP-04; chỉ train/validation, bảo toàn final test hiện tại.
