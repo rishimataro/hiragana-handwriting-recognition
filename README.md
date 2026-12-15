@@ -2,7 +2,7 @@
 
 Dự án Học máy của nhóm bốn thành viên: nghiên cứu, xây dựng và so sánh các mô hình học sâu nhận diện chữ Hiragana từ ảnh viết tay. Bài toán là supervised learning, multiclass image classification; nguồn dữ liệu là ETL Character Database. Nguồn PNG có 48 mã `JIS X 0201`; DATA-02 đã xác minh codebook, lọc đúng 46 Hiragana cơ bản (`16.100` ảnh, `350` ảnh/lớp) và xuất `data/manifests/label_mapping.json` theo contract 46 lớp (`0–45`).
 
-**Trạng thái:** đã hoàn thiện toàn bộ data pipeline (`DATA-01`..`DATA-08`, đóng băng **Shared Dataset V1** `etl7-hiragana46-clean-v1` trên `feature/data-08-release-v1`, cùng module setup Colab dùng chung `ENV-01`). Bốn kiến trúc, training, evaluation và inference còn skeleton. Chưa huấn luyện hoặc có kết quả thực nghiệm. Cấu hình mặc định là đề xuất khởi đầu, không phải hyperparameter tối ưu.
+**Trạng thái (15/12/2026):** DATA-01..08, shared training và evaluation đã tích hợp trên `develop` (`ec6d7ad`). MobileNetV3-Small đã chốt EXP-04 bằng validation (98.84%); final test đang chờ chạy. DenseNet-121 đã báo cáo 99.63% test. VGG-16 architecture có trên `main` (`09169b6`, PR #114), chưa sync về `develop`; ResNet-18, registry và inference còn skeleton. Xem [HANDOFF](HANDOFF.md) cho bằng chứng/điểm dừng và [bản đồ tài liệu](docs/README.md) để tìm hướng dẫn.
 
 ## Mục tiêu và phạm vi
 
@@ -12,7 +12,7 @@ Dự án Học máy của nhóm bốn thành viên: nghiên cứu, xây dựng v
 - Lưu checkpoint, đánh giá công bằng, tải lại mô hình và dự đoán ảnh mới.
 - Trình bày thuật toán, biểu đồ, kết quả và đóng góp thành viên trên Google Colab.
 
-Phiên khởi tạo chỉ tổ chức repository và tài liệu; không triển khai website/backend hay pipeline hoàn chỉnh.
+Phạm vi dự án là pipeline học máy và notebook Colab; không có website/backend.
 
 ## Thành viên và mô hình
 
@@ -66,7 +66,7 @@ scripts/       # Entry point chuẩn bị dữ liệu, train, evaluate, compare,
 notebooks/     # Colab EDA, preprocessing, mô hình, so sánh, demo, báo cáo
 experiments/   # Quy ước và cấu hình thực nghiệm có thể tái lập
 artifacts/     # Checkpoints, models, metrics, figures, logs; không commit output lớn
-tests/         # Các bộ test nghiệp vụ chưa triển khai, đánh dấu skip
+tests/         # Unit/integration/fixture checks; test cần torch skip khi thiếu môi trường
 docs/          # Đặc tả, kiến trúc, protocol, workflow, backlog, nghiên cứu
 demo/          # Phạm vi demo inference tương lai
 .github/       # Issue templates, PR template và CI
@@ -84,9 +84,9 @@ python -m pip install -r requirements-dev.txt
 
 Nếu không cấu hình SSH, dùng `https://github.com/rishimataro/hiragana-handwriting-recognition.git`. Trên Linux/macOS: `python3 -m venv .venv`, sau đó `source .venv/bin/activate`. Kiểm tra hướng dẫn cài PyTorch chính thức trước khi cài dependencies để chọn CPU/CUDA phù hợp. Các lệnh trên dành cho người dùng, không có môi trường nào đã được tự động cài trong phiên khởi tạo.
 
-Từ repository root, chạy `python -m scripts.prepare_dataset --help` để nhập dataset PNG theo [hướng dẫn DATA-01](docs/DATA_ACQUISITION.md). Các CLI train/evaluate/predict vẫn là skeleton, thực thi báo chưa triển khai. Các bước kiểm tra và giới hạn được ghi trong [HANDOFF.md](HANDOFF.md).
+Từ repository root, dùng `python -m scripts.<name> --help` cho `prepare_dataset`, `train`, `evaluate`, `compare_models`. Shared engine đã triển khai; `predict` còn skeleton. Dataset V1 đã có: không nhập/tạo lại nếu chỉ đánh giá checkpoint. Các bước kiểm tra và giới hạn ở [HANDOFF.md](HANDOFF.md).
 
-Sau khi có Python và dependencies kiểm tra, chạy `python scripts/check_scaffold.py` để kiểm tra AST Python, YAML, TOML, notebook JSON, liên kết nội bộ và cấu hình contract. Đây là kiểm tra tính toàn vẹn repository, không xác nhận pipeline hoạt động. CI scaffold chưa được chạy trên GitHub trong phiên này; chưa đo coverage.
+Sau khi có Python và dependencies kiểm tra, chạy `python scripts/check_scaffold.py` để kiểm tra AST Python, YAML, TOML, notebook JSON, liên kết nội bộ và cấu hình contract. Đây là kiểm tra tính toàn vẹn repository, không xác nhận GPU/training. Kết quả kiểm thử và phạm vi coverage thực tế ghi trong [HANDOFF](HANDOFF.md).
 
 ## Google Colab và Google Drive
 
@@ -109,17 +109,17 @@ Clone mã nguồn vào runtime Colab, chuyển working directory về root rồi
 
 ## Dataset và thực nghiệm
 
-Dataset PNG ETL7 đã có tại `data/raw/`: 16.800 ảnh, 48 mã thư mục. DATA-01 giữ toàn bộ mã và pixels nguồn, xuất acquisition manifest, checksum và error log; không tự tạo mapping 0–45 hoặc writer ID. Cần bổ sung provenance/chuyển đổi nguồn và xác nhận điều kiện sử dụng; không commit raw/processed, ảnh mẫu hạn chế phân phối hoặc checkpoint. `pending-etl-subset` trong config là nhãn chờ dataset train được xác minh, không phải release. Đề xuất split theo người viết `70/15/15` và mean/std `0.5` vẫn cần EDA/xác nhận; nếu không có writer metadata, nhóm phải chốt phương án split có ghi giới hạn.
+Dataset V1 `etl7-hiragana46-clean-v1` có 16.100 ảnh / 46 lớp, split stratified cố định 11.270 train / 2.415 validation / 2.415 test, seed 42. Nguồn PNG không có writer ID nên chưa thể chứng minh writer-disjoint; không tự suy đoán writer từ filename. Preprocessing bright_foreground, RGB 64×64, mean/std 0.5 đã chốt. Metadata và checksums nằm trong `data/manifests/`; ảnh/checkpoint nằm ngoài Git trên Drive nhóm. Xem [dataset specification](docs/DATASET_SPECIFICATION.md) cho provenance và giới hạn quyền phân phối.
 
-Label mapping và manifests chỉ tạo sau khi kiểm chứng nguồn; không có mapping giả. Augmentation chỉ áp dụng train; tuyệt đối không tuning bằng test set. Mỗi run cần config đã resolve, commit SHA, dataset/mapping/split hash và môi trường. Xem [đặc tả dataset](docs/DATASET_SPECIFICATION.md), [protocol thực nghiệm](docs/EXPERIMENT_PROTOCOL.md) và [experiments](experiments/README.md).
+Dùng mapping và manifests V1 đã đóng băng; không tự tạo split riêng. Augmentation chỉ áp dụng train; tuyệt đối không tuning bằng test set. Mỗi run cần config đã resolve, commit SHA, dataset/mapping/split hash và môi trường. Xem [đặc tả dataset](docs/DATASET_SPECIFICATION.md), [protocol thực nghiệm](docs/EXPERIMENT_PROTOCOL.md) và [experiments](experiments/README.md).
 
 ## Làm việc nhóm và bước tiếp theo
 
 Nhóm dùng **feature/task → develop → main**: PR task có review/CI vào develop, mốc ổn định mới đưa vào main. Project đi theo **Ready → In progress → In review → Done**; Done cần đủ Acceptance Criteria và bằng chứng thực tế.
 
-Đọc [Gitflow và lệnh thao tác](docs/GIT_WORKFLOW.md), [quy trình nhóm/phân công/handoff](docs/TEAM_WORKFLOW.md) và [CONTRIBUTING.md](CONTRIBUTING.md). Đã thêm CODEOWNERS và PR template trong repository; chúng chỉ có hiệu lực routing review sau khi được tích hợp vào base branch. Remote hiện chỉ có main; develop và branch protection cần admin áp dụng theo hướng dẫn, chưa được tự tạo/bật trong phiên viết quy trình.
+Đọc [Gitflow và lệnh thao tác](docs/GIT_WORKFLOW.md), [quy trình nhóm/phân công/handoff](docs/TEAM_WORKFLOW.md) và [CONTRIBUTING.md](CONTRIBUTING.md). Đã thêm CODEOWNERS và PR template trong repository; chúng chỉ có hiệu lực routing review sau khi được tích hợp vào base branch. Remote có `main` và `develop`; trước task mới luôn fetch và đối chiếu hai nhánh. Không tự thay branch protection hoặc quyền GitHub.
 
-Ưu tiên tiếp theo: xác nhận ETL subset và quyền sử dụng; hoàn thiện mapping/split chung; triển khai Data Pipeline bằng test trước; triển khai shared engine; sau đó tích hợp model từng thành viên. Chi tiết: [BACKLOG.md](docs/BACKLOG.md), [đặc tả dự án](docs/PROJECT_SPECIFICATION.md), [kiến trúc](docs/ARCHITECTURE.md), [bàn giao](HANDOFF.md).
+Ưu tiên TV04: MNV-06 final test một lần trên checkpoint EXP-04 và MNV-07 bàn giao; không làm lại DATA/TRAIN/EVAL đã hoàn thành. Chi tiết: [BACKLOG.md](docs/BACKLOG.md), [đặc tả dự án](docs/PROJECT_SPECIFICATION.md), [kiến trúc](docs/ARCHITECTURE.md), [bàn giao](HANDOFF.md).
 
 ## Tài liệu nghiên cứu tham khảo
 

@@ -42,7 +42,7 @@ Mặc định giữ nguyên 5 lần giảm chiều (`stride=2`), rất phù hợ
   - `profile_smoke_step(batch_size=32, steps=10)`: `1,565,006` tham số (tất cả trainable), `mean_step_seconds = 0.237281s`, `peak_cuda_memory_mb = 103.471 MB`.
 - **Còn chờ dependency thành viên khác:**
   - `MNV-03` (#42): đã tích hợp chạy qua `scripts/train.py`, phần đăng ký qua `src/models/registry.py` đang chờ `INT-01` (`@nguyenthuylinh05`).
-  - `MNV-06` (#45) & `MNV-07` (#46): đang chờ `EVAL-01..03` (`src/evaluation/*`, `@TruyenThanhhhh`) và `INT-01`/`INT-02` để đánh giá chính thức trên tập `test` (`2,415` ảnh), confusion matrix và error analysis.
+  - `MNV-06` (#45) & `MNV-07` (#46): EVAL đã merge qua PR #110 (`14e427e`); đã chuẩn bị notebook final test, benchmark và reload. Chưa có artifact test MobileNetV3 được xác minh trong phiên 15/12/2026. Evaluator dùng builder fallback hiện có nên không bị chặn bởi registry/inference; #42 vẫn chờ INT-01.
 
 ## Kết quả thực nghiệm trên Google Colab T4 GPU (`MNV-03..05`)
 
@@ -69,4 +69,50 @@ Tất cả các run dùng chung `etl7-hiragana46-clean-v1` (`11,270` train / `2,
 - **Lý do chọn `EXP-04`:**
   1. `CosineAnnealingLR` + `AdamW (weight_decay=0.0005)` loại bỏ hoàn toàn các cú spike `val_loss` ở nửa sau epoch (`17..30`), giảm `best_val_loss` gần một nửa so với `EXP-03` (`0.100468 → 0.052315`) và đạt **`98.84%`** tại best checkpoint (`ep 30`, đỉnh **`98.92%`** tại `ep 25`).
   2. Giữ nguyên `loss: cross_entropy` với **`label_smoothing: 0.0`** và **`batch_size: 32`**, đồng nhất 100% với hợp đồng hàm loss khởi đầu và cấu hình baseline của 3 kiến trúc còn lại (`ResNet-18`, `VGG-16`, `DenseNet-121`), trong khi độ chính xác trên `2,415` ảnh validation gần như tương đương `EXP-06` (`98.84%` vs `98.88%` tại best checkpoint, chỉ chênh `1` ảnh).
-  3. Checkpoint chuẩn bị sẵn sàng trên Drive nhóm để chấm tập `test` 1 lần duy nhất khi `EVAL-01..03` hoàn thiện: `artifacts/mobilenetv3/checkpoints/mobilenetv3_small_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261213-0744/best.pt`.
+  3. Checkpoint đã ghi nhận ở các phiên trước trên Drive nhóm, cần preflight xác minh file/hash trước khi chấm `test` một lần: `artifacts/mobilenetv3/checkpoints/mobilenetv3_small_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261213-0744/best.pt`.
+
+EXP-04 là cấu hình tổng hợp AdamW/scheduler/patience so với EXP-03, không phải ablation một yếu tố. EXP-05/06/06b lần lượt khảo sát augmentation, label smoothing và batch size trên nền đã ghi trong bảng; không suy luận tác động riêng của AdamW từ EXP-04.
+
+## Final test và benchmark (`MNV-06`) — chờ kết quả Colab T4
+
+[Notebook MobileNetV3](../../notebooks/models/06_mobilenetv3.ipynb), mục 6–8, đã chuẩn bị:
+
+1. Setup checkout riêng `/content/hiragana-handwriting-recognition`, engine khóa `ec6d7ad`. Vì chưa commit/push bản mới, tải helper [mobilenetv3_final.py](../../notebooks/mobilenetv3_final.py) vào `notebooks/` của checkout trước khi chạy. Sau tích hợp, dùng SHA đã review chứa notebook/helper.
+2. Kiểm tra GPU T4, checkpoint EXP-04 epoch 30/seed 42, mapping và hashes cả ba manifests so với release V1; ghi SHA-256 checkpoint, config resolved, commit training/evaluation và thời điểm freeze vào `frozen_run.json` **trước test**.
+3. Gọi shared CLI với `--split test --run-stage final --run-benchmark --batch-size 32 --device cuda:0 --warmup-runs 10 --timed-runs 50`. Không giới hạn batch, không train lại, không dùng checkpoint khác.
+4. Đích duy nhất `artifacts/metrics/mobilenetv3_final_test/`; thư mục tồn tại chặn lần chạy mới, kể cả attempt lỗi. Đối chiếu cả artifact cũ ở nơi khác trước khi chạy; guard local/Drive không bảo đảm khóa phân tán giữa các runtime. Không xóa marker hoặc đổi thư mục để vượt chặn.
+5. Cell đọc artifacts có thể chạy lại, kiểm tra metric hữu hạn, `N=2415`, ma trận 46×46 tổng 2415 và diagonal khớp accuracy; xem PNG và CSV mẫu sai. Nếu CLI lỗi sau khi đã tính test, điều tra/khôi phục artifact, không tự chạy lại evaluator.
+
+| Chỉ số final | MobileNetV3-Small | DenseNet-121 (báo cáo TV03, PR #109) |
+|---|---|---|
+| Accuracy / Macro P / R / F1 | Chưa đo | 99.63% / 99.63% / 99.63% / 99.63% (làm tròn) |
+| Sai / tổng mẫu | Chưa đo / 2415 | 9 / 2415 |
+| Tham số | 1,565,006 (đã profile) | 7,001,006 |
+| Median forward latency, T4 bs=32 | Chưa đo | 24.9852 ms/batch |
+| Peak CUDA inference memory, bs=32 | Chưa đo | 57.1309 MB |
+| Weights-only / full checkpoint | Chờ benchmark.json | 27.2802 / 81.0049 MB |
+
+Nguồn DenseNet: [báo cáo TV03](densenet121.md). Không thay số chưa đo bằng validation 98.84% hoặc train VRAM 103.471 MB. Chỉ đối chiếu latency sau khi xác nhận cùng GPU, phiên bản torch/CUDA, dtype, input/batch, warmup và số lượt đo. Benchmark forward-only không gồm preprocessing/I/O, không đại diện tốc độ end-to-end.
+
+Artifact dự kiến: `metrics.json`, `per_class_metrics.csv`, `confusion_matrix.{json,csv,png}`, `confused_pairs.csv`, `misclassified_samples.csv`, `error_gallery.png`, `benchmark.json`, cùng `frozen_run.json` và stdout CLI. Chưa xác nhận các file này tồn tại trên Drive trong phiên này.
+
+Phân tích lỗi sau chạy: lấy top cặp từ CSV, đối chiếu `sample_id` và gallery với ảnh thật; mô tả nét mảnh, vòng khép hoặc biến thể viết tay nếu thấy bằng chứng. Ghi số lỗi/support mỗi lớp và trường hợp chưa rõ nguyên nhân; không sửa/tuning sau khi xem test.
+
+## Bàn giao và so sánh (`MNV-07`) — chuẩn bị, chưa nghiệm thu
+
+- History/config/metadata: `artifacts/mobilenetv3/logs/<RUN_ID>/{history.csv,resolved_config.yaml,run_metadata.json}`, với `<RUN_ID>` là full ID EXP-04 đã chọn ở trên.
+- Notebook vẽ train/validation loss và accuracy từ history thật, reload checkpoint ở eval mode và forward một ảnh **train** qua preprocessing/mapping chung; không mở lại test loader. `handoff_bundle.json` tham chiếu checkpoint/config/mapping/history kèm SHA-256; checkpoint gốc chứa weights, không copy hoặc commit weights vào Git.
+- Cell so sánh dùng hai `--metrics` tường minh cho `mobilenetv3_final_test` và `densenet121_final_test`, snapshot metadata vào `artifacts/metrics/mobilenetv3_densenet121_final_inputs/`. Notebook [07_model_comparison.ipynb](../../notebooks/07_model_comparison.ipynb) của TV03 giữ nguyên: sau setup, đặt `PATHS = {**PATHS, "metrics": COMPARISON_INPUT}` (khai báo đường dẫn snapshot nếu runtime mới) rồi chạy mục 2–4. Không chạy lại cell evaluator ví dụ. Các model chưa có kết quả giữ `missing`.
+- Cần nhận kết quả: outputs notebook đã chạy, thư mục JSON/CSV/PNG final, `handoff_bundle.json` và bảng so sánh; TV01 xác nhận đọc được đường dẫn Drive. Chưa có bằng chứng T4 final/reload/bàn giao nên #45/#46 vẫn mở.
+
+## Đối chiếu issue để đề xuất nghiệm thu (15/12/2026)
+
+| Issue | Bằng chứng hiện có | Đề xuất / phần còn thiếu |
+|---|---|---|
+| #41 MNV-02 | Tests/model/config và 50 tests PyTorch pass T4 `98c5d17`; profile phía trên | Đề xuất reviewer nghiệm thu; đính kèm log T4 hiện có, không chạy lại training |
+| #43 MNV-04 | Baseline `fd6b3af`, 13 epoch, best ep 8, run ID và bảng validation | Đề xuất đóng sau xác nhận checkpoint/history Drive đọc được; dependency registry của #42 vẫn cần ghi rõ |
+| #44 MNV-05 | EXP-02/03 thật, bảng EXP-04..06b và quyết định bằng validation | Đề xuất reviewer nghiệm thu; giữ ghi chú EXP-04 thay nhiều yếu tố |
+| #55 FINAL-01 | EDA/preprocessing notebook và dry-run local 16.100 ảnh được ghi ở handoff trước | Cần log/chart artifact hoặc outputs tái lập làm bằng chứng truy cập được; không xác nhận chỉ từ notebook không outputs |
+| #42 MNV-03 | Shared train đã chạy; builder fallback hoạt động | Giữ mở: chưa build qua registry INT-01 |
+
+Không đăng comment, đóng issue hoặc đổi Project trong phiên chuẩn bị này.
