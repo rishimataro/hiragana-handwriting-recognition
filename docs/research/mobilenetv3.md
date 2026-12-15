@@ -77,7 +77,7 @@ EXP-04 là cấu hình tổng hợp AdamW/scheduler/patience so với EXP-03, kh
 
 [Notebook MobileNetV3](../../notebooks/models/06_mobilenetv3.ipynb), mục 6–8, đã chuẩn bị:
 
-1. Setup checkout riêng `/content/hiragana-handwriting-recognition`, engine khóa `ec6d7ad`. Vì chưa commit/push bản mới, tải helper [mobilenetv3_final.py](../../notebooks/mobilenetv3_final.py) vào `notebooks/` của checkout trước khi chạy. Sau tích hợp, dùng SHA đã review chứa notebook/helper.
+1. Setup checkout riêng `/content/hiragana-handwriting-recognition`, khóa code đánh giá tại `8757c47a4c5fc156a40b63e691b94478d6cf16dd` (đã chứa helper [mobilenetv3_final.py](../../notebooks/mobilenetv3_final.py)). Mở notebook của PR/feature branch trên Colab; setup tự clone checkout chứa helper, không tải bằng tay. Commit training checkpoint `98c5d17` được ghi riêng với commit đánh giá trong freeze receipt.
 2. Kiểm tra GPU T4, checkpoint EXP-04 epoch 30/seed 42, mapping và hashes cả ba manifests so với release V1; ghi SHA-256 checkpoint, config resolved, commit training/evaluation và thời điểm freeze vào `frozen_run.json` **trước test**.
 3. Gọi shared CLI với `--split test --run-stage final --run-benchmark --batch-size 32 --device cuda:0 --warmup-runs 10 --timed-runs 50`. Không giới hạn batch, không train lại, không dùng checkpoint khác.
 4. Đích duy nhất `artifacts/metrics/mobilenetv3_final_test/`; thư mục tồn tại chặn lần chạy mới, kể cả attempt lỗi. Đối chiếu cả artifact cũ ở nơi khác trước khi chạy; guard local/Drive không bảo đảm khóa phân tán giữa các runtime. Không xóa marker hoặc đổi thư mục để vượt chặn.
