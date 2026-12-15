@@ -111,7 +111,7 @@ def read_final_results(output_dir: str | Path) -> dict[str, Any]:
         },
         "benchmark protocol",
     )
-    if "T4" not in str(benchmark.get("device", {}).get("cuda_device_name")):
+    if "T4" not in str(benchmark.get("device", {}).get("gpu_name")):
         raise ValueError("benchmark: expected a Colab T4 GPU")
     return payloads
 

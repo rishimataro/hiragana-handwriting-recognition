@@ -2,7 +2,7 @@
 
 Dự án Học máy của nhóm bốn thành viên: nghiên cứu, xây dựng và so sánh các mô hình học sâu nhận diện chữ Hiragana từ ảnh viết tay. Bài toán là supervised learning, multiclass image classification; nguồn dữ liệu là ETL Character Database. Nguồn PNG có 48 mã `JIS X 0201`; DATA-02 đã xác minh codebook, lọc đúng 46 Hiragana cơ bản (`16.100` ảnh, `350` ảnh/lớp) và xuất `data/manifests/label_mapping.json` theo contract 46 lớp (`0–45`).
 
-**Trạng thái (15/12/2026):** DATA-01..08, shared training và evaluation đã tích hợp trên `develop` (`ec6d7ad`). MobileNetV3-Small đã chốt EXP-04 bằng validation (98.84%); final test đang chờ chạy. DenseNet-121 đã báo cáo 99.63% test. VGG-16 architecture có trên `main` (`09169b6`, PR #114), chưa sync về `develop`; ResNet-18, registry và inference còn skeleton. Xem [HANDOFF](HANDOFF.md) cho bằng chứng/điểm dừng và [bản đồ tài liệu](docs/README.md) để tìm hướng dẫn.
+**Trạng thái (15/12/2026):** DATA-01..08, shared training và evaluation đã tích hợp trên `develop` (`ec6d7ad`). MobileNetV3-Small đã chốt EXP-04 bằng validation (98.84%) và final test đạt 98.9234%, Macro F1 98.9207%; đã có outputs/reload/bundle, chờ review và xác nhận TV01 truy cập Drive. DenseNet-121 đã báo cáo 99.63% test. VGG-16 architecture có trên `main` (`09169b6`, PR #114), chưa sync về `develop`; ResNet-18, registry và inference còn skeleton. Xem [HANDOFF](HANDOFF.md) cho bằng chứng/điểm dừng và [bản đồ tài liệu](docs/README.md) để tìm hướng dẫn.
 
 ## Mục tiêu và phạm vi
 
@@ -119,7 +119,7 @@ Nhóm dùng **feature/task → develop → main**: PR task có review/CI vào de
 
 Đọc [Gitflow và lệnh thao tác](docs/GIT_WORKFLOW.md), [quy trình nhóm/phân công/handoff](docs/TEAM_WORKFLOW.md) và [CONTRIBUTING.md](CONTRIBUTING.md). Đã thêm CODEOWNERS và PR template trong repository; chúng chỉ có hiệu lực routing review sau khi được tích hợp vào base branch. Remote có `main` và `develop`; trước task mới luôn fetch và đối chiếu hai nhánh. Không tự thay branch protection hoặc quyền GitHub.
 
-Ưu tiên TV04: MNV-06 final test một lần trên checkpoint EXP-04 và MNV-07 bàn giao; không làm lại DATA/TRAIN/EVAL đã hoàn thành. Chi tiết: [BACKLOG.md](docs/BACKLOG.md), [đặc tả dự án](docs/PROJECT_SPECIFICATION.md), [kiến trúc](docs/ARCHITECTURE.md), [bàn giao](HANDOFF.md).
+Ưu tiên TV04: review bằng chứng MNV-06 đã chạy final test và hoàn tất xác nhận truy cập/bàn giao MNV-07; không làm lại DATA/TRAIN/EVAL đã hoàn thành. Chi tiết: [BACKLOG.md](docs/BACKLOG.md), [đặc tả dự án](docs/PROJECT_SPECIFICATION.md), [kiến trúc](docs/ARCHITECTURE.md), [bàn giao](HANDOFF.md).
 
 ## Tài liệu nghiên cứu tham khảo
 

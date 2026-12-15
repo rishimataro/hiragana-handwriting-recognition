@@ -1,60 +1,53 @@
 # HANDOFF — Bàn giao dự án Hiragana Handwriting Recognition
 
-## Phiên xuất bản MNV — 15/12/2026
+## Điểm dừng mới nhất — xác minh bộ kết quả T4 ngày 15/12/2026
 
-Người dùng đã yêu cầu tạo PR main → develop, commit/push các thay đổi MNV và mở PR vào develop.
+**Đọc mục này trước. Các mục 1–12 bên dưới là snapshot đầu phiên, giữ để truy vết lịch sử; không dùng trạng thái “chưa chạy test” của snapshot cũ cho MobileNetV3.**
 
-- Đã mở Draft PR #115: https://github.com/rishimataro/hiragana-handwriting-recognition/pull/115 (main → develop). Nội dung chỉ 5 file VGG-01, +505/-8. Chưa merge: cần CI và review khác author theo Gitflow; không tự bỏ qua quy tắc review.
-- CI PR #115: cả hai scaffold checks PASS; chưa có review khác author nên chưa merge. Audit `.venv` bằng pip-audit 2.10.1: không có known vulnerabilities.
-- Đã push `feature/mnv-06-final-evaluation`, gồm `8757c47` (MNV code/docs) và `ffc5edf` (pin Colab). Draft PR #116 vào develop: https://github.com/rishimataro/hiragana-handwriting-recognition/pull/116 ; phụ thuộc #115 trước khi merge. Cả hai issue #45/#46 vẫn mở, chờ kết quả T4.
-- Notebook chạy ngay trên Colab: https://colab.research.google.com/github/rishimataro/hiragana-handwriting-recognition/blob/ffc5edf/notebooks/models/06_mobilenetv3.ipynb . Code/helper checkout khóa tại full SHA `8757c47a4c5fc156a40b63e691b94478d6cf16dd`; runtime SSD đã có repo sẽ fetch trước checkout. Không cần tải helper bằng tay.
-- Sau pin: 15 tests guard PASS, Ruff/check format/scaffold PASS. Full suite trước pin: 161 passed / 17 skipped. Hook pre-push không tìm pytest ở interpreter mặc định; bằng chứng test dùng `.venv` phía trên, không dựa vào hook.
-- Nhánh MNV vẫn từ develop `ec6d7ad`, không trộn VGG vào diff. PR MNV phụ thuộc #115 cho việc đồng bộ nền, nhưng có thể mở notebook từ feature branch để chạy Colab trước merge.
-- Kết quả local đã kiểm chứng: 161 passed / 17 skipped, coverage data + helper 90.02%; helper 91%. Chưa chạy test T4 chính thức, không đóng #45/#46.
-- Đã commit code MNV tại `8757c47a4c5fc156a40b63e691b94478d6cf16dd`; notebook khóa code/bootstrap vào SHA này, có sẵn helper. Commit tiếp theo chỉ cập nhật pin và hướng dẫn Colab. Không Run all: chỉ setup/data validation và mục 6–8. Checkpoint training EXP-04 vẫn nguyên từ `98c5d17`.
+### Git và phạm vi thay đổi
 
-Các mục bên dưới giữ bằng chứng và trạng thái trước lần commit/push này; mốc xuất bản và SHA cuối được bổ sung khi xác minh remote.
+- Nhánh xuất bản: `feature/mnv-06-final-evaluation`, mốc trước commit kết quả là `32a53e7` (code `8757c47`, pin Colab `ffc5edf`, docs `32a53e7`). Người dùng đã yêu cầu commit/push cập nhật kết quả lên chính nhánh này và cập nhật PR #116; bộ 6 file gồm helper/fixture GPU key, notebook outputs thật, research, README và HANDOFF. Không đưa artifacts/weights vào Git.
+- Đã đọc lại GitHub: [PR #115](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/115) main → develop vẫn OPEN/chưa merge; [PR #116](https://github.com/rishimataro/hiragana-handwriting-recognition/pull/116) MNV → develop vẫn Draft/OPEN ở `32a53e7`. CI hai PR đã pass ở phiên xuất bản; chưa có tích hợp thay đổi kết quả mới.
+- Fetch trước commit kết quả: `origin/main` đã tiến lên `6163da1` (commit Colab sửa `notebooks/models/06_mobilenetv3.ipynb`), `origin/develop` vẫn `ec6d7ad`. PR #115 giờ gồm cả notebook Colab mới bên cạnh VGG-01; cần đọc lại diff và phối hợp notebook khi sync, không dựa vào snapshot 5 file cũ. Chưa sync trong phiên commit kết quả.
+- `main` chứa VGG-01 còn chờ sync qua #115; không tự merge/approve hoặc đóng issue. Không sửa module TV01/TV02/TV03, registry, shared evaluation/inference hoặc `check_scaffold.py`; không xóa nhánh DenseNet/VGG.
 
----
+### Bằng chứng mới đã nhận
 
-## 0. Điểm dừng mới — phiên MNV-06/MNV-07 ngày 15/12/2026
+- Notebook người dùng `06_mobilenetv3 (4).ipynb` (802.188 bytes bản gốc), đã đưa outputs vào `notebooks/models/06_mobilenetv3.ipynb`; giữ outputs thật, thêm summary và chỉnh import của cell recovery để pass Ruff. Không thực thi notebook/model local.
+- Đủ 12 file gốc ở `artifacts/metrics/mobilenetv3_final_test/` và snapshot/bảng comparison trong `artifacts/metrics/mobilenetv3_densenet121_final_inputs/`; tất cả artifacts vẫn ngoài Git. Không sửa file final gốc hoặc frozen receipt.
+- Final evaluation trong notebook execution 4, preflight 3; reader sau recovery execution 12, history/reload 13, comparison CLI 14. Không có error outputs trong bản mới. Không chạy lại test/benchmark/training khi xác minh.
+- Checkpoint EXP-04 đã chọn bằng validation trước test, epoch 30/seed 42, training commit `98c5d17`, evaluation checkout `8757c47a4c5fc156a40b63e691b94478d6cf16dd`.
+- SHA-256 checkpoint `0327a5a5ef31410a7906af1a2bd720cdd75402dabcc42423cfd4daa9a030b73b` khớp bundle và freeze; local không có weights/history nên không hash/load lại độc lập. Reload Colab kiểm tra hash, model/config/split, eval forward ảnh train[0] logits hữu hạn (1,46), nhãn 0 → `あ` thành công.
+- Dataset `etl7-hiragana46-clean-v1`, split digest `e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2`; release/mapping hashes khớp V1.
 
-**Ưu tiên đọc mục này trước. Các mục 1–12 bên dưới giữ snapshot bàn giao đầu phiên, chưa phản ánh thay đổi local mới.** Giữ nguyên nội dung người dùng đã cập nhật; chưa commit/push.
+### Kết quả và xác minh
 
-- Đã fetch origin thành công (cần quyền ghi FETCH_HEAD). `origin/develop=ec6d7ad`, `origin/main=09169b6`; develop là ancestor của main, `0/9` commit riêng. Diff nội dung: 5 file VGG-16, +505/-8. Branch VGG-02 remote vẫn `a75e3fe`; không xóa nhánh DenseNet.
-- `gh` trong sandbox lỗi HTTP 401; connector GitHub thay thế đã đọc #41–#46, #55. Sau đó chạy `gh pr list` với quyền đọc xác thực hiện có thành công, xác nhận 0 PR mở; không đổi credentials. Tất cả issue vừa đọc vẫn OPEN.
-- Local đã tách `feature/mnv-06-final-evaluation` từ `origin/develop=ec6d7ad`, mang theo HANDOFF chưa commit. Không merge main vào develop vì chưa có xác nhận. Bản thay đổi TV04 không phụ thuộc VGG-01. Sync đề xuất: PR `chore: sync main VGG-01 back to develop`, head main/base develop, giữ nguyên 5 file của TV02; HANDOFF mới tích hợp cùng PR task sau review. Chưa tạo PR/commit/merge.
-- Notebook `06_mobilenetv3.ipynb` mục 6–8 đã chuẩn bị final test EXP-04 một lần, preflight T4/hash/manifests/checkpoint epoch 30, freeze receipt trước CLI, chặn output đã tồn tại (kể cả lỗi), đọc kết quả không evaluate lại, history plots, reload trên ảnh train, bundle tham chiếu artifact + SHA-256 và so sánh hai model bằng metrics path tường minh.
-- Helper riêng TV04: `notebooks/mobilenetv3_final.py`; tests `tests/test_mobilenetv3_final.py` (CPU, không tải torch/dataset). Không sửa model khác, registry, shared evaluation/inference, comparison notebook hay check_scaffold.
-- **Chưa chạy final test/benchmark/reload T4 trong phiên này; chưa xác minh trực tiếp checkpoint/artifacts trên Drive. #45/#46 chưa hoàn tất.** Không training/tuning lại. Không điền số test giả hoặc dùng validation thay test.
-- Cách chạy bản chưa push: mở notebook local trên Colab T4; setup checkout SSD riêng `/content/hiragana-handwriting-recognition`, khóa engine `ec6d7ad`, tải helper mới vào `notebooks/mobilenetv3_final.py` trong checkout. Chỉ chạy setup/data validation và mục 6–8; **không Run all các cell training cũ**. Sau PR, khóa SHA đã review chứa notebook/helper thay cho SHA cũ.
-- Nếu final output đã tồn tại ở bất kỳ thư mục/runtime nào, đọc lại artifacts và điều tra attempt trước; không xóa marker hoặc đổi output để chạy lần hai. Guard không phải distributed lock Drive. Khi final CLI lỗi sau test (plot/benchmark), không tự chạy lại evaluator.
-- Bundle reload so checkpoint SHA-256 với freeze receipt trước khi liên kết với metrics; xác minh model/run/epoch/seed/split và eval-forward ảnh train. TV01 còn phải xác nhận đọc được artifact; không tự gửi thông báo hoặc coi xác nhận pending là xong.
-- So sánh: snapshot chỉ hai thư mục final tại `artifacts/metrics/mobilenetv3_densenet121_final_inputs`; dùng hai `--metrics`. Trong notebook 07 sau setup, gán bản sao `PATHS` có `metrics` trỏ snapshot này rồi chạy mục 2–4. Runtime mới phải khai báo lại đường dẫn bằng `Path(PATHS["metrics"]) / "mobilenetv3_densenet121_final_inputs"`. Không chạy evaluator ví dụ hoặc scan toàn bộ metrics root. Các model thiếu giữ `missing`.
-- Research MobileNetV3 đã cập nhật dependency EVAL đã mở khóa, quy trình/chờ artifact test và bảng đối chiếu DenseNet, đánh giá AC issue. Đề xuất reviewer nghiệm thu #41/#44; #43 cần xác nhận checkpoint/history đọc được; #55 cần log/chart dry-run truy cập được; #42 giữ mở vì registry INT-01. Không đóng/comment issue hay đổi Project.
-- Dọn docs: xóa `docs/INITIALIZATION_REPORT.md` vì inventory cũ trùng Git/HANDOFF, không có inbound link. Giữ DATA01..08 và ENV audit có hashes/bằng chứng riêng. Thêm `docs/README.md` điều hướng; sửa tuyên bố skeleton/remote/dataset lỗi thời trong README, CONTRIBUTING, quickstart, protocol, architecture và specification. Không dời hàng loạt file làm đứt link.
-- Plan: `docs/superpowers/plans/2026-12-15-mnv06-final-evaluation.md`. Review độc lập đã phát hiện và sửa thiếu kiểm tra checkpoint bị thay sau test.
+- Accuracy **98.9234%**, Macro P **98.9374%**, Macro R **98.9201%**, Macro F1 **98.9207%**; 2.389 đúng / 2.415 mẫu, 26 lỗi.
+- CM 46×46 tổng 2415, trace 2389; tính lại bốn metrics từ CM khớp JSON tới 1e-12. 26 sample ID sai duy nhất khớp nhãn/path test manifest; 24 cặp nhầm tổng count 26. Hai cặp lặp `お→ま`, `ゆ→け` mỗi cặp 2 lỗi; `き` recall thấp nhất 49/52=94.2308%.
+- Đã xem CM PNG và error gallery: gallery mặc định 24/26 ảnh, CSV có đủ 26; CM thiếu glyph Nhật nhưng còn index/romaji và JSON/CSV đúng nhãn. Không kết luận sai nhãn hoặc nguyên nhân lỗi chỉ từ hình.
+- T4 benchmark: median **6.7427 ms/batch** (bs=32), 0.2107 ms/ảnh, throughput 4745.84 ảnh/s, peak CUDA inference **22.4502 MB**, weights-only **6.098 MB**, full checkpoint **18.1674 MB**, 1.565.006 params.
+- DenseNet snapshot: 99.6273% accuracy, 9 lỗi, 7.001.006 params, median 24.9852 ms/batch, peak inference 57.1309 MB. Cùng T4, Python3.13.18, torch2.14.1+cu130, CUDA13.0, float32 (32,3,64,64), warmup10/timed50, CUDA-sync. MobileNet thấp hơn 0.7039 điểm % accuracy nhưng median thấp hơn ~3.71 lần trong hai phép đo; khác runtime/ngày nên không suy rộng hiệu năng mọi thiết bị hoặc ý nghĩa thống kê.
+- Bảng CLI hai model `ok`, ResNet/VGG `missing`; tên device `None` là lỗi lookup metadata của shared reporting, actual benchmark JSON ghi `gpu_name=Tesla T4`. Không vá shared code của TV03; đã đối chiếu comparability bằng metadata thật. Chưa nhận output notebook 07 riêng hoặc `model_comparison.png`, bảng CLI đã có.
+- SHA-256 `metrics.json`: `dc577b338fb12ad89b094fea09f63a684810d341c08cea83adc13efb1319c0ac`; `benchmark.json`: `3b6be1f8aff3b72181ba07ad03ffe732ffbc9dc1926bcb480c0bc97c244145c7`.
 
-### Kiểm chứng phiên mới
+### Lỗi reader đã sửa và kiểm thử
 
-- `check_scaffold.py`: PASS, 162 files (Python/YAML/notebook/local links/contract; thông báo “pipelines remain skeletons” là chuỗi cũ của checker, không phải kết luận tiến độ).
-- `compileall` cho src/scripts/tests và hai helper notebook: PASS. `ruff check .`: PASS; cảnh báo quyền đọc ở các thư mục pytest cũ ngoài phạm vi. Format check 3 file code/notebook thay đổi: PASS. `ruff format --check .`: còn 6 file có format cũ ngoài phạm vi (`docs/COLAB_GUIDE.md`, notebooks 01/02/07 và model 03/04); không reformat file của thành viên khác.
-- TDD guard mới: RED vì helper chưa tồn tại, GREEN 12 test ban đầu; sau review bổ sung hash/path và fixture dùng API metrics/CM thật, tổng 15 test mới pass.
-- Full pytest cuối: **161 passed, 17 skipped in 138.97s**; coverage `src.data` + `notebooks.mobilenetv3_final` **90.02%**, helper mới **91%**. 16 skip thiếu torch, 1 inference skeleton; không phải kiểm chứng GPU/model/evaluator thực.
-- Hai lần đầu full suite fail 2 test CLI do Windows cp1252: `PYTHONIOENCODING=utf-8` một mình chưa đủ vì subprocess text decoding; lần cuối thêm `PYTHONUTF8=1` cho cả parent/child thì pass toàn bộ. Không đổi môi trường hệ thống hoặc sửa DATA code đã hoàn tất.
-- Lệnh kiểm thử cần dùng tại PowerShell: `$env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'`, rồi `.\.venv\Scripts\pytest.exe -ra --cov=src.data --cov=notebooks.mobilenetv3_final --cov-report=term-missing --cov-fail-under=80 -o cache_dir=artifacts/logs/mnv06-pytest-cache-final --basetemp=artifacts/logs/mnv06-pytest-tmp-final`. Dọn đúng thư mục tạm đã tạo sau khi chạy; không xóa thư mục pytest cũ bị chặn quyền của phiên khác.
-- `git diff --check`: PASS. Scan các file thay đổi/mới không thấy mẫu secret đã kiểm tra hoặc file >5 MiB; notebook mới không có outputs giả. Không có file staged; chưa commit/push/PR/merge/đóng issue. Review độc lập lại không còn HIGH/MED trong phần MNV.
+- Helper TV04 đọc `cuda_device_name` thay vì `gpu_name` do `collect_device_metadata` xuất. Đã sửa lookup/fixture đúng schema, RED 1 failed/14 passed → GREEN 15 passed. Giữ nguyên helper_sha256 trong freeze (mã trước test), ghi riêng recovery; không chạy lại evaluator.
+- Kiểm tra sau khi nhận artifacts/notebook (4): 15 tests helper PASS, coverage 91.11%; Ruff check và format 3 file thay đổi, compileall, scaffold (162 files) và diff-check PASS. Test manifest SHA-256 và support cả 46 hàng CM khớp freeze/manifests.
+- Full suite phiên trước: 161 passed / 17 skipped, coverage data + helper 90.02%, helper91%. Local thiếu torch/numpy; không coi fixture/skip là kiểm chứng GPU mới. Audit `.venv` pip-audit không có known vulnerabilities trước commit xuất bản.
+- Windows cần cả `PYTHONUTF8=1` và `PYTHONIOENCODING=utf-8` cho Python/child CLI, pytest cache/temp đặt trong artifacts/logs và dọn đúng thư mục của phiên. Giữ nguyên các thư mục pytest cũ bị chặn quyền.
+- Dọn docs trước đó: bỏ inventory khởi tạo trùng lặp, giữ DATA01..08/ENV audit có bằng chứng riêng; `docs/README.md` là mục lục. Báo cáo chính: `docs/research/mobilenetv3.md` đã cập nhật bằng bộ artifacts mới, không tạo thêm report trùng.
 
-Phần local cũ ở mục 12 là lịch sử. Local thiếu torch/numpy, nên các bước GPU ở notebook chỉ là mã chuẩn bị cho Colab.
+### Trạng thái nghiệm thu và việc tiếp theo
 
-### Việc tiếp theo
-
-1. Xác nhận sync main → develop qua PR theo Gitflow khi được giao; fetch lại trước thao tác vì đồng đội có thể đã cập nhật.
-2. Chạy đúng một final test EXP-04 trên T4 theo mục 6 của notebook; lưu JSON/CSV/PNG/stdout/frozen receipt, không tuning sau test.
-3. Chạy mục 7–8, nhận outputs + `handoff_bundle.json` và comparison; cập nhật số thực/error analysis research, xác nhận TV01 truy cập, rồi mới review AC #45/#46.
+1. **MNV-06 #45: đủ bằng chứng kỹ thuật để review**, không đánh giá lại test. Cần reviewer nghiệm thu và tích hợp PR theo Gitflow trước Done/đóng issue.
+2. **MNV-07 #46: có notebook/history/reload/bundle thật**, nhưng `handoff_bundle.json` còn `integration_access_confirmation: pending TV01`; cần TV01 xác nhận truy cập checkpoint/config/history/mapping. Không coi xác nhận pending là hoàn tất bàn giao.
+3. #42 vẫn chờ registry INT-01. #41/#44 đề xuất review; #43 cần artifact baseline truy cập được; #55 cần log/chart EDA/preprocessing truy cập được. Không tự đóng/comment issue hoặc đổi Project trong phiên kiểm tra kết quả.
+4. Có thể bổ sung biểu đồ notebook07 hoặc font CM từ artifacts đã lưu; không chạy lại evaluator/training/tuning. Local notebook mới vẫn pin checkout `8757c47` nên giữ cell recovery trước cell đọc kết quả.
 
 ---
 
+## Snapshot bàn giao đầu phiên (lịch sử)
 
 Cập nhật ngày 15/12/2026 (~13:36 UTC+7, Asia/Saigon) trên nhánh `develop` (`ec6d7ad`, đồng bộ với `origin/develop` `ec6d7ad`; lưu ý `origin/main` đang ở `09169b6` vì PR #114 của `VGG-01` được merge thẳng vào `main`, chưa sync ngược về `develop`).
 Workspace: `E:/SEM7/03_HOCMAY/hiragana-handwriting-recognition`.

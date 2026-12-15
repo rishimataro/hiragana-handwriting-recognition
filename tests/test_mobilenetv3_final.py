@@ -78,7 +78,11 @@ def final_artifacts(tmp_path: Path) -> Path:
         "benchmark.json": {
             "model_key": "mobilenetv3_small",
             "run_id": RUN_ID,
-            "device": {"cuda_device_name": "Tesla T4"},
+            "device": {
+                "gpu_name": "Tesla T4",
+                "selected_device": "cuda:0",
+                "cuda_available": True,
+            },
             "protocol": {
                 "batch_size": 32,
                 "input_shape": [32, 3, 64, 64],
