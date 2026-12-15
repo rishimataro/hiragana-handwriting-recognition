@@ -1,0 +1,19 @@
+experiment:
+  name: exp07_60epochs
+  variant: adamw-cosine-60ep
+  description: "EXP-07 validation-only: EXP-04 with 60 max epochs, cosine t_max=60 and patience=10; preserve the frozen EXP-04 test result."
+training:
+  epochs: 60
+  learning_rate: 0.001
+  optimizer:
+    name: adamw
+    weight_decay: 0.0005
+  scheduler:
+    name: cosine
+    t_max: 60
+    eta_min: 0.00001
+  early_stopping:
+    patience: 10
+dataset:
+  augmentation:
+    enabled: true

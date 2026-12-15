@@ -1,5 +1,21 @@
 # HANDOFF — Bàn giao dự án Hiragana Handwriting Recognition
 
+## EXP-07 — xuất bản cấu hình train/validation ngày 15/12/2026
+
+- Người dùng yêu cầu 60 max epochs, cosine T_max=60, patience=10, giữ nguyên các cấu hình khác của EXP-04; chỉ train/validation, bảo toàn final test hiện tại.
+- Nhánh mới `feature/mnv-05-exp07-validation` từ `62c6122` vì PR #116 (notebook kết quả cuối) chưa merge vào develop `ec6d7ad`; dependency phải được xử lý trước khi tích hợp. Không sửa nhánh/PR #116 trong task mới này.
+- Đã thêm `experiments/configs/mobilenetv3_exp07_60epochs.yaml`, mục 9 trong notebook và tests config/command. Test compose xác nhận ngoài metadata experiment chỉ khác đúng epochs/T_max/patience; nguyên model/loss/optimizer/aug/batch/seed/data contract.
+- Colab: tải notebook local mới, chạy **setup + ba cell mục 9**, không Run all hoặc chạy mục 1–8/release_validation. Setup pin engine đã xuất bản `62c6122`; prepare cell tạo EXP-07 YAML ngoài checkout từ EXP-04 (test khớp config versioned), dùng được trước khi push config mới. Outputs setup cũ được xóa vì đổi pin; toàn bộ cell/outputs test EXP-04 vẫn nguyên.
+- Root riêng `PATHS["model_artifacts"]/exp07_validation`, variant `adamw-cosine-60ep`; fresh scratch run, không resume/evaluate/test/benchmark. 60 là giới hạn, early stopping có thể dừng sớm. Summary/history chỉ đọc root mới và báo actual epochs, stop reason, best-loss epoch/accuracy, max val accuracy.
+- Người dùng đã yêu cầu commit/push EXP-07 lên nhánh hiện tại, mở Draft PR vào develop và kiểm tra CI; giữ dependency PR #116, không merge hoặc sửa PR khác. Notebook trên PR mới chạy setup + mục 9, engine vẫn pin `62c6122`, config được prepare riêng.
+- Chưa chạy training/GPU, chưa có kết quả EXP-07; chỉ xuất bản mã/cấu hình để người dùng chạy trên Colab. #45/#46 giữ mở chờ TV01; final test EXP-04 không đổi. Không sửa shared trainer/evaluator hoặc module owner khác.
+- TDD config/cell: RED → GREEN 4 test. Review bổ sung streaming log Popen cho Colab (stdout PIPE/flush, báo exit code, terminate khi interrupt); RED streaming 2 failed/3 passed → GREEN 5 tests EXP-07. Full suite trước bổ sung streaming: 165 passed / 17 skipped, coverage src.data 89.98%; sau bổ sung chỉ chạy lại 5 tests EXP-07 bị ảnh hưởng và static checks.
+- Đã xác nhận hash 12 artifacts final test/config EXP-04 và toàn bộ cell/outputs lịch sử ngoài setup/overview không đổi. Scaffold, compileall, Ruff check, format các file đổi và diff-check PASS. Plan tại `docs/superpowers/plans/2026-12-15-mnv05-exp07-validation.md`. Không coi test mocked subprocess hoặc skipped torch là bằng chứng train/GPU thành công.
+
+Các mục phía dưới giữ bằng chứng EXP-04 và snapshot của nhánh bàn giao trước khi tách EXP-07.
+
+---
+
 ## Điểm dừng mới nhất — xác minh bộ kết quả T4 ngày 15/12/2026
 
 **Đọc mục này trước. Các mục 1–12 bên dưới là snapshot đầu phiên, giữ để truy vết lịch sử; không dùng trạng thái “chưa chạy test” của snapshot cũ cho MobileNetV3.**

@@ -73,6 +73,24 @@ Tất cả các run dùng chung `etl7-hiragana46-clean-v1` (`11,270` train / `2,
 
 EXP-04 là cấu hình tổng hợp AdamW/scheduler/patience so với EXP-03, không phải ablation một yếu tố. EXP-05/06/06b lần lượt khảo sát augmentation, label smoothing và batch size trên nền đã ghi trong bảng; không suy luận tác động riêng của AdamW từ EXP-04.
 
+## EXP-07 — mở rộng ngân sách train/validation, chưa chạy
+
+Cấu hình versioned: `experiments/configs/mobilenetv3_exp07_60epochs.yaml`. Đây là thử nghiệm tiếp theo sau báo cáo EXP-04; không thay model/checkpoint hoặc kết quả test chính thức đã lưu.
+
+| Trường thay đổi | EXP-04 | EXP-07 |
+|---|---:|---:|
+| `training.epochs` (tối đa) | 30 | 60 |
+| `training.scheduler.t_max` | 30 | 60 |
+| `training.early_stopping.patience` | 8 | 10 |
+
+Các trường còn lại giữ nguyên sau compose: seed 42, batch 32, AdamW lr=0.001/wd=0.0005, cosine eta_min=1e-5, monitor val_loss/mode min, loss/smoothing, augmentation mặc định, model width/dropout, preprocessing/mapping/split V1. Tăng T_max cùng epoch budget giữ lịch cosine trải trên run mới; không quy kết tác động riêng từng tham số từ thử nghiệm này. Patience 10 có thể dừng trước 60 epoch, cần báo số epoch thực tế.
+
+[Notebook](../../notebooks/models/06_mobilenetv3.ipynb) mục **9** có ba cell: prepare YAML → fresh train/validation → summary/history. Chỉ chạy **setup + mục 9**, bỏ qua cell release_validation và các mục 1–8. Engine khóa commit đã xuất bản `62c6122`; prepare cell tạo config EXP-07 ngoài checkout từ EXP-04, được test khớp YAML versioned, nên không cần tải config riêng. Config resolved vẫn được trainer lưu theo run.
+
+Output riêng: `artifacts/mobilenetv3/exp07_validation/{checkpoints,logs}/<run_id>/`, variant `adamw-cosine-60ep`; khởi tạo mới, không resume EXP-04, không gọi evaluator/test/benchmark. Cell train stream log từng dòng về Colab và kiểm tra exit code; dừng cell sẽ terminate child khi nhận KeyboardInterrupt. Summary chỉ đọc history và metadata ở root mới, phân biệt validation accuracy tại best val_loss với max validation accuracy, kèm stop reason/epoch thực tế. Không chọn ứng viên từ 26 lỗi test cũ.
+
+**Chưa chạy EXP-07 trên Colab; chưa có validation metrics mới.** Khi nhận kết quả, cần `history.csv`, `resolved_config.yaml`, `run_metadata.json` và outputs mục 9 để so với validation EXP-04. Giữ nguyên bộ final test 98.9234% Accuracy/98.9207% Macro F1 của EXP-04; #45/#46 vẫn mở chờ TV01/review, không chạy test lại cho EXP-07.
+
 ## Kết quả final test chính thức (`MNV-06`)
 
 Đã nhận notebook `06_mobilenetv3 (4).ipynb` và toàn bộ 12 file trong `artifacts/metrics/mobilenetv3_final_test/`, đối chiếu ngày 15/12/2026. Notebook ghi final evaluator tại execution 4, đọc lại artifacts tại execution 12 sau bản vá metadata; không có error output trong bản bàn giao mới. Không chạy lại model/test hoặc thay đổi artifacts khi kiểm tra local.
