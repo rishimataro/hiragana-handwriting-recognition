@@ -6,6 +6,9 @@ Người dùng đã yêu cầu tạo PR main → develop, commit/push các thay 
 
 - Đã mở Draft PR #115: https://github.com/rishimataro/hiragana-handwriting-recognition/pull/115 (main → develop). Nội dung chỉ 5 file VGG-01, +505/-8. Chưa merge: cần CI và review khác author theo Gitflow; không tự bỏ qua quy tắc review.
 - CI PR #115: cả hai scaffold checks PASS; chưa có review khác author nên chưa merge. Audit `.venv` bằng pip-audit 2.10.1: không có known vulnerabilities.
+- Đã push `feature/mnv-06-final-evaluation`, gồm `8757c47` (MNV code/docs) và `ffc5edf` (pin Colab). Draft PR #116 vào develop: https://github.com/rishimataro/hiragana-handwriting-recognition/pull/116 ; phụ thuộc #115 trước khi merge. Cả hai issue #45/#46 vẫn mở, chờ kết quả T4.
+- Notebook chạy ngay trên Colab: https://colab.research.google.com/github/rishimataro/hiragana-handwriting-recognition/blob/ffc5edf/notebooks/models/06_mobilenetv3.ipynb . Code/helper checkout khóa tại full SHA `8757c47a4c5fc156a40b63e691b94478d6cf16dd`; runtime SSD đã có repo sẽ fetch trước checkout. Không cần tải helper bằng tay.
+- Sau pin: 15 tests guard PASS, Ruff/check format/scaffold PASS. Full suite trước pin: 161 passed / 17 skipped. Hook pre-push không tìm pytest ở interpreter mặc định; bằng chứng test dùng `.venv` phía trên, không dựa vào hook.
 - Nhánh MNV vẫn từ develop `ec6d7ad`, không trộn VGG vào diff. PR MNV phụ thuộc #115 cho việc đồng bộ nền, nhưng có thể mở notebook từ feature branch để chạy Colab trước merge.
 - Kết quả local đã kiểm chứng: 161 passed / 17 skipped, coverage data + helper 90.02%; helper 91%. Chưa chạy test T4 chính thức, không đóng #45/#46.
 - Đã commit code MNV tại `8757c47a4c5fc156a40b63e691b94478d6cf16dd`; notebook khóa code/bootstrap vào SHA này, có sẵn helper. Commit tiếp theo chỉ cập nhật pin và hướng dẫn Colab. Không Run all: chỉ setup/data validation và mục 6–8. Checkpoint training EXP-04 vẫn nguyên từ `98c5d17`.
