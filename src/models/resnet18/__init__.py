@@ -6,6 +6,7 @@ from src.models.resnet18.model import (
     build_model,
     count_parameters,
     get_architecture_spec,
+    profile_smoke_step,
 )
 
 __all__ = [
@@ -15,4 +16,5 @@ __all__ = [
     "count_parameters",
     "get_architecture_spec",
     "make_projection_shortcut",
+    "profile_smoke_step",
 ]
