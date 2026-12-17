@@ -585,57 +585,44 @@ def test_resnet18_handoff_idempotency_and_notebook_run_all_guards(tmp_path: Path
         assert flag in sources[cell_id], f"Missing Run-All guard {flag!r} in {cell_id}"
     assert "20261217-1844" not in Path("notebooks/models/03_resnet18.ipynb").read_text(encoding="utf-8")
     assert "20261217-1842" in sources["res-exp02-lr0003"]
+    for cid in ("res-exp00-train", "res-exp01-baseline", "res-exp02-lr0003", "res-exp03-aug"):
+        assert "    !python -u -m scripts.train \\" in sources[cid], f"Missing direct !python CLI in {cid}"
 
 
-def test_resnet18_train_guarded_helper(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Verify run_resnet18_train_guarded blocks duplicates and passes CLI flags when launched."""
+def test_resnet18_should_run_train_guard(tmp_path: Path) -> None:
+    """Verify should_run_resnet18_train blocks duplicates and allows only clean new runs."""
     import json
 
     import yaml
 
-    from notebooks import resnet18_final
+    from notebooks.resnet18_final import should_run_resnet18_train
 
     paths = {"clean_dir": tmp_path / "clean", "model_artifacts": tmp_path / "artifacts"}
     logs_root = paths["model_artifacts"] / "logs"
 
-    # Locked mode does not launch subprocess
-    called: list[list[str]] = []
-    monkeypatch.setattr(
-        resnet18_final.subprocess,
-        "run",
-        lambda cmd, check=False: called.append(list(cmd)),
-    )
+    # Locked mode returns False
     assert (
-        resnet18_final.run_resnet18_train_guarded(
+        should_run_resnet18_train(
             paths,
             label="EXP-02",
             run_flag=False,
             expected_lr=0.0003,
             expected_aug=False,
         )
-        == "locked"
+        is False
     )
-    assert called == []
 
-    # Active mode with no prior run builds exact scripts.train CLI command
+    # Active mode with no prior run returns True
     assert (
-        resnet18_final.run_resnet18_train_guarded(
+        should_run_resnet18_train(
             paths,
             label="EXP-02",
             run_flag=True,
             expected_lr=0.0003,
             expected_aug=False,
-            experiment_config="experiments/configs/resnet18_exp02_lr0003.yaml",
-            variant="lr-0p0003",
         )
-        == "launched"
+        is True
     )
-    assert len(called) == 1
-    assert "-m" in called[0] and "scripts.train" in called[0]
-    assert "--experiment-config" in called[0]
-    assert "experiments/configs/resnet18_exp02_lr0003.yaml" in called[0]
 
     # Completed run blocks second launch even when run_flag=True
     run_dir = logs_root / "resnet18_etl7-hiragana46-clean-v1_lr-0p0003_s42_20261217-1842"
@@ -654,13 +641,12 @@ def test_resnet18_train_guarded_helper(
         encoding="utf-8",
     )
     assert (
-        resnet18_final.run_resnet18_train_guarded(
+        should_run_resnet18_train(
             paths,
             label="EXP-02",
             run_flag=True,
             expected_lr=0.0003,
             expected_aug=False,
         )
-        == "completed"
+        is False
     )
-    assert len(called) == 1

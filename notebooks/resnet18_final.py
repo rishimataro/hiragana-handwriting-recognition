@@ -10,9 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import subprocess
-import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -105,7 +103,7 @@ def find_matching_resnet18_run(
     return "not_found", None
 
 
-def run_resnet18_train_guarded(
+def should_run_resnet18_train(
     paths: Mapping[str, Any],
     *,
     label: str,
@@ -114,13 +112,9 @@ def run_resnet18_train_guarded(
     expected_aug: bool,
     expected_epochs: int = 30,
     expected_seed: int = 42,
-    model_config: str = "configs/models/resnet18.yaml",
-    experiment_config: str | None = None,
-    variant: str | None = None,
-    extra_args: Sequence[str] = (),
     exclude_smoke: bool = True,
-) -> str:
-    """Guard scripts.train execution against duplicate runs while keeping CLI args explicit."""
+) -> bool:
+    """Return True only when run_flag=True and no matching/incomplete run exists."""
     logs_root = Path(paths["model_artifacts"]) / "logs"
 
     if not run_flag:
@@ -132,7 +126,7 @@ def run_resnet18_train_guarded(
                 hist_p = smoke_dir / "history.csv"
                 if hist_p.is_file():
                     print(hist_p.read_text(encoding="utf-8"))
-                return "completed"
+                return False
         else:
             state, info = find_matching_resnet18_run(
                 logs_root,
@@ -144,9 +138,9 @@ def run_resnet18_train_guarded(
             )
             if state == "completed" and info is not None:
                 print(f"{label} đã hoàn thành ({info['run_id']}) và được khóa chống chạy trùng.")
-                return "completed"
+                return False
         print(f"{label} đang ở chế độ khóa (RUN=False).")
-        return "locked"
+        return False
 
     state, info = find_matching_resnet18_run(
         logs_root,
@@ -158,39 +152,16 @@ def run_resnet18_train_guarded(
     )
     if state == "completed" and info is not None:
         print(f"-> {label} đã hoàn thành:", info["run_id"])
-        return "completed"
+        return False
     if state == "interrupted" and info is not None:
         last_ckpt = Path(paths["model_artifacts"]) / "checkpoints" / str(info["run_id"]) / "last.pt"
         print(f"-> {label} bị gián đoạn; hãy resume từ: {last_ckpt}")
-        return "interrupted"
+        return False
     if state == "incomplete" and info is not None:
         raise RuntimeError(
             f"Phát hiện thư mục run/checkpoint thiếu metadata: {info['incomplete_runs']}"
         )
-
-    command = [
-        sys.executable,
-        "-u",
-        "-m",
-        "scripts.train",
-        "--model-config",
-        model_config,
-    ]
-    if experiment_config is not None:
-        command.extend(["--experiment-config", experiment_config])
-    command.extend(
-        [
-            "--data-root",
-            str(paths["clean_dir"]),
-            "--output-root",
-            str(paths["model_artifacts"]),
-        ]
-    )
-    if variant is not None:
-        command.extend(["--variant", variant])
-    command.extend(extra_args)
-    subprocess.run(command, check=True)
-    return "launched"
+    return True
 
 
 def reserve_final_run(output_dir: str | Path, frozen_plan: Mapping[str, Any]) -> Path:
