@@ -1,0 +1,16 @@
+# TEMPLATE — PENDING_EXP02_SELECTION:
+# Chỉ cập nhật learning_rate và variant sau khi có kết quả EXP-02 trên validation
+# (so sánh best val_loss giữa EXP-01 lr=0.001 và EXP-02 lr=0.0003).
+experiment:
+  name: exp03_aug
+  variant: aug-pending-lr
+  description: "RES-05 augmentation study (template): train-only label-preserving aug enabled; LR pending EXP-02 selection."
+training:
+  epochs: 30
+  learning_rate: 0.001
+  optimizer:
+    name: adam
+    weight_decay: 0.0
+dataset:
+  augmentation:
+    enabled: true

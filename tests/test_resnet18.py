@@ -27,6 +27,30 @@ def test_resnet18_config_composes() -> None:
     assert resolved["data_contract"]["image_size"] == [64, 64]
     assert resolved["data_contract"]["input_channels"] == 3
 
+    exp02 = compose_config(
+        base_config_path="configs/base.yaml",
+        dataset_config_path="configs/dataset.yaml",
+        model_config_path="configs/models/resnet18.yaml",
+        experiment_config_path="experiments/configs/resnet18_exp02_lr0003.yaml",
+        require_model=True,
+    )
+    assert exp02["seed"] == 42
+    assert exp02["training"]["epochs"] == 30
+    assert exp02["training"]["learning_rate"] == pytest.approx(0.0003)
+    assert exp02["training"]["optimizer"]["name"] == "adam"
+    assert exp02["dataset"]["augmentation"]["enabled"] is False
+
+    exp03 = compose_config(
+        base_config_path="configs/base.yaml",
+        dataset_config_path="configs/dataset.yaml",
+        model_config_path="configs/models/resnet18.yaml",
+        experiment_config_path="experiments/configs/resnet18_exp03_aug.yaml",
+        require_model=True,
+    )
+    assert exp03["seed"] == 42
+    assert exp03["training"]["epochs"] == 30
+    assert exp03["dataset"]["augmentation"]["enabled"] is True
+
 
 def test_resnet18_architecture_spec_and_validation() -> None:
     """Pure-Python stage spec matches ResNet-18 [2, 2, 2, 2] and validates inputs."""

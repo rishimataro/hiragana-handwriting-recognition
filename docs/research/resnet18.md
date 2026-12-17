@@ -82,3 +82,23 @@ Toàn bộ trọng số được khởi tạo ngẫu nhiên khi dựng model (kh
 ## 12. Tài liệu tham khảo
 
 - He, K., Zhang, X., Ren, S., & Sun, J. (2016). *Deep Residual Learning for Image Recognition*. CVPR. <https://arxiv.org/abs/1512.03385>
+
+## 13. Kết quả kiểm chứng & thực nghiệm trên Google Colab Tesla T4 (`RES-02`..`RES-04`)
+
+Tất cả các lần chạy dùng chung `etl7-hiragana46-clean-v1` (`11,270` train / `2,415` validation / `2,415` test, `split_digest_sha256=e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2`, `seed=42`, source commit `c71b3c335d09a900857fe4dbc894124003c4877f`, Tesla T4 `14.56 GB`, PyTorch `2.14.1+cu130`, CUDA `13.0`). Tuyệt đối không dùng tập `test` để train hoặc tuning.
+
+### 13.1. Đo tài nguyên `RES-02` (`profile_smoke_step`, synthetic `batch_size=32`, `10` steps)
+
+- **File log:** `artifacts/resnet18/logs/resnet18_profile_smoke_20261217-180150.json`
+- **Total / Trainable parameters:** `11,200,110` / `11,200,110`
+- **Total / Mean step time:** `0.778661s` / `0.077866s`
+- **Peak CUDA memory allocated:** `259.745 MiB` (`torch.cuda.max_memory_allocated()`, bytes / 1024²)
+
+### 13.2. Smoke (`EXP-00`) và Baseline chính thức (`EXP-01` — `RES-04`)
+
+| Thí nghiệm | Cấu hình chính | Run ID | Stop / Epochs | Best Val Loss (@ep) | Val Acc tại Best Loss | Mốc Epoch 10 / 20 / 30 |
+|---|---|---|---|---|---|---|
+| `EXP-00` (`smoke-exp00`) | Adam `lr=0.001`, 1 epoch, `max_batches=4` | `resnet18_etl7-hiragana46-clean-v1_smoke-exp00_s42_20261217-1801` | `max_epochs` / `1` | `3.931738` (`ep 1`) | `0.00%` | — |
+| **`EXP-01` (`baseline`)** | **Adam `lr=0.001`, `wd=0`, aug OFF, `bs=32`** | `resnet18_etl7-hiragana46-clean-v1_baseline_s42_20261217-1816` | `early_stop` / `12` | **`0.044664` (`ep 7`)** | **`98.9234%`** *(val acc)* | `ep 10`: `val_loss=0.059923`, `val_acc=98.5507%`; `ep 20/30`: `N/A` *(dừng sớm tại `ep 12`)* |
+
+- `EXP-02` (`lr=0.0003`, `experiments/configs/resnet18_exp02_lr0003.yaml`) và `EXP-03` (`augmentation=true`, `experiments/configs/resnet18_exp03_aug.yaml` — chờ chọn LR từ `EXP-02`): **PENDING**.
