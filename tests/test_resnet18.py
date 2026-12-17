@@ -583,3 +583,84 @@ def test_resnet18_handoff_idempotency_and_notebook_run_all_guards(tmp_path: Path
         ("res06-hiragana-figures", "REFRESH_ERROR_GALLERY = False"),
     ):
         assert flag in sources[cell_id], f"Missing Run-All guard {flag!r} in {cell_id}"
+    assert "20261217-1844" not in Path("notebooks/models/03_resnet18.ipynb").read_text(encoding="utf-8")
+    assert "20261217-1842" in sources["res-exp02-lr0003"]
+
+
+def test_resnet18_train_guarded_helper(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify run_resnet18_train_guarded blocks duplicates and passes CLI flags when launched."""
+    import json
+
+    import yaml
+
+    from notebooks import resnet18_final
+
+    paths = {"clean_dir": tmp_path / "clean", "model_artifacts": tmp_path / "artifacts"}
+    logs_root = paths["model_artifacts"] / "logs"
+
+    # Locked mode does not launch subprocess
+    called: list[list[str]] = []
+    monkeypatch.setattr(
+        resnet18_final.subprocess,
+        "run",
+        lambda cmd, check=False: called.append(list(cmd)),
+    )
+    assert (
+        resnet18_final.run_resnet18_train_guarded(
+            paths,
+            label="EXP-02",
+            run_flag=False,
+            expected_lr=0.0003,
+            expected_aug=False,
+        )
+        == "locked"
+    )
+    assert called == []
+
+    # Active mode with no prior run builds exact scripts.train CLI command
+    assert (
+        resnet18_final.run_resnet18_train_guarded(
+            paths,
+            label="EXP-02",
+            run_flag=True,
+            expected_lr=0.0003,
+            expected_aug=False,
+            experiment_config="experiments/configs/resnet18_exp02_lr0003.yaml",
+            variant="lr-0p0003",
+        )
+        == "launched"
+    )
+    assert len(called) == 1
+    assert "-m" in called[0] and "scripts.train" in called[0]
+    assert "--experiment-config" in called[0]
+    assert "experiments/configs/resnet18_exp02_lr0003.yaml" in called[0]
+
+    # Completed run blocks second launch even when run_flag=True
+    run_dir = logs_root / "resnet18_etl7-hiragana46-clean-v1_lr-0p0003_s42_20261217-1842"
+    run_dir.mkdir(parents=True)
+    (run_dir / "run_metadata.json").write_text(
+        json.dumps({"model_key": "resnet18", "status": "completed"}), encoding="utf-8"
+    )
+    (run_dir / "resolved_config.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "seed": 42,
+                "training": {"learning_rate": 0.0003, "epochs": 30},
+                "dataset": {"augmentation": {"enabled": False}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        resnet18_final.run_resnet18_train_guarded(
+            paths,
+            label="EXP-02",
+            run_flag=True,
+            expected_lr=0.0003,
+            expected_aug=False,
+        )
+        == "completed"
+    )
+    assert len(called) == 1
