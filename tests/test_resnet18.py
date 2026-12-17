@@ -485,3 +485,99 @@ def test_resnet18_run_guard_and_final_eval_guards(tmp_path: Path) -> None:
     parsed = read_final_results(out_dir)
     assert parsed["metrics"]["n_samples"] == N_TEST_SAMPLES
     assert parsed["benchmark"]["device"]["gpu_name"] == "Tesla T4"
+
+
+def test_resnet18_handoff_idempotency_and_notebook_run_all_guards(tmp_path: Path) -> None:
+    """Verify idempotent RES-07 handoff bundle, figure reuse, and locked notebook Run-All flags."""
+    import json
+
+    from notebooks.resnet18_final import (
+        export_resnet18_handoff,
+        render_hiragana_figures_from_saved,
+    )
+
+    ckpt = tmp_path / "best.pt"
+    ckpt.write_bytes(b"frozen-weights")
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+    for fname, content in (
+        ("history.csv", "epoch,val_loss\n18,0.019498\n"),
+        ("resolved_config.yaml", "seed: 42\n"),
+        ("run_metadata.json", '{"status": "completed"}\n'),
+    ):
+        (logs_dir / fname).write_text(content, encoding="utf-8")
+    mapping_file = tmp_path / "label_mapping.json"
+    mapping_file.write_text('{"num_classes": 46}\n', encoding="utf-8")
+    final_dir = tmp_path / "resnet18_final_test"
+    final_dir.mkdir()
+    for fname in ("frozen_run.json", "metrics.json", "benchmark.json"):
+        (final_dir / fname).write_text("{}\n", encoding="utf-8")
+
+    bundle_path = final_dir / "handoff_bundle.json"
+    status1, bundle1 = export_resnet18_handoff(
+        bundle_path,
+        checkpoint_path=ckpt,
+        logs_dir=logs_dir,
+        final_output_dir=final_dir,
+        mapping_path=mapping_file,
+        reload_check_summary={"output_shape": [1, 46], "logits_finite": True},
+        source_commit="80b2498",
+    )
+    assert status1 == "created"
+    assert set(bundle1["artifacts"]) == {
+        "checkpoint",
+        "history",
+        "resolved_config",
+        "run_metadata",
+        "mapping",
+        "frozen_run",
+        "metrics",
+        "benchmark",
+    }
+
+    status2, bundle2 = export_resnet18_handoff(
+        bundle_path,
+        checkpoint_path=ckpt,
+        logs_dir=logs_dir,
+        final_output_dir=final_dir,
+        mapping_path=mapping_file,
+        reload_check_summary={"output_shape": [1, 46], "logits_finite": True},
+        source_commit="80b2498",
+    )
+    assert status2 == "reused"
+    assert bundle2 == bundle1
+
+    ckpt.write_bytes(b"corrupted-weights")
+    with pytest.raises(ValueError, match="Handoff checksum mismatch"):
+        export_resnet18_handoff(
+            bundle_path,
+            checkpoint_path=ckpt,
+            logs_dir=logs_dir,
+            final_output_dir=final_dir,
+            mapping_path=mapping_file,
+            reload_check_summary={"output_shape": [1, 46], "logits_finite": True},
+        )
+
+    # Pre-existing presentation figures must be reused without overwriting
+    cm_fig = final_dir / "confusion_matrix_hiragana.png"
+    gal_fig = final_dir / "error_gallery_hiragana.png"
+    cm_fig.write_bytes(b"cm-png")
+    gal_fig.write_bytes(b"gal-png")
+    reused = render_hiragana_figures_from_saved(
+        final_dir, data_root=tmp_path, label_mapping_path=mapping_file
+    )
+    assert reused == {"confusion_matrix": cm_fig, "error_gallery": gal_fig}
+    assert cm_fig.read_bytes() == b"cm-png"
+
+    # Notebook Run-All safety: all RUN_* flags must default to False
+    nb = json.loads(Path("notebooks/models/03_resnet18.ipynb").read_text(encoding="utf-8"))
+    sources = {c.get("id"): "".join(c.get("source", [])) for c in nb["cells"]}
+    for cell_id, flag in (
+        ("res-persistent-probe", "RUN_PERSISTENCE_PROBE = False"),
+        ("res02-profile", "RUN_GPU_PROFILING = False"),
+        ("res-exp00-train", "RUN_EXP00 = False"),
+        ("res-exp02-lr0003", "RUN_EXP02 = False"),
+        ("res-exp03-aug", "RUN_EXP03 = False"),
+        ("res06-run-once", "RUN_FINAL_TEST_ONCE = False"),
+    ):
+        assert flag in sources[cell_id], f"Missing Run-All guard {flag!r} in {cell_id}"

@@ -96,15 +96,72 @@ Tất cả các lần chạy dùng chung `etl7-hiragana46-clean-v1` (`11,270` tr
 
 ### 13.2. Smoke (`EXP-00`), Baseline (`EXP-01` — `RES-04`) và Hyperparameter Experiments (`EXP-02`, `EXP-03` — `RES-05`)
 
+Tất cả các thí nghiệm sử dụng `etl7-hiragana46-clean-v1`, `seed=42`, `batch_size=32`, `max_epochs=30`, optimizer `Adam`, `CrossEntropyLoss`, `early_stopping.patience=5`, chọn checkpoint theo `min val_loss`.
+
 | Thí nghiệm | Cấu hình chính | Run ID | Stop / Epochs | Best Val Loss (@ep) | Val Acc tại Best Loss | Mốc Epoch 10 / 20 / 30 |
 |---|---|---|---|---|---|---|
 | `EXP-00` (`smoke-exp00`) | Adam `lr=0.001`, 1 epoch, `max_batches=4` | `resnet18_etl7-hiragana46-clean-v1_smoke-exp00_s42_20261217-1801` | `max_epochs` / `1` | `3.931738` (`ep 1`) | `0.00%` | — |
 | `EXP-01` (`baseline`) | Adam `lr=0.001`, `wd=0`, aug OFF, `bs=32` | `resnet18_etl7-hiragana46-clean-v1_baseline_s42_20261217-1816` | `early_stop` / `12` | `0.044664` (`ep 7`) | `98.9234%` | `ep 10`: `val_loss=0.059923`, `val_acc=98.5507%`; `ep 20/30`: `N/A` *(dừng sớm tại `ep 12`)* |
-| `EXP-02` (`lr-0p0003`) | Adam `lr=0.0003`, `wd=0`, aug OFF, `bs=32` | `resnet18_etl7-hiragana46-clean-v1_lr-0p0003_s42_20261217-1844` | `early_stop` / `22` | `0.025887` (`ep 17`) | `99.2961%` | `ep 10`, `ep 20`: *chờ đọc trực tiếp từ `history.csv` trên Drive*; `ep 30`: `N/A` *(dừng sớm tại `ep 22`)* |
-| **`EXP-03` (`lr-0p0003-aug`)** | **Adam `lr=0.0003`, `wd=0`, aug ON, `bs=32`** | `resnet18_etl7-hiragana46-clean-v1_lr-0p0003-aug_s42_20261217-1852` | `early_stop` / `23` | **`0.019498` (`ep 18`)** | **`99.5859%`** | `ep 10`, `ep 20`: *chờ đọc trực tiếp từ `history.csv` trên Drive*; `ep 30`: `N/A` *(dừng sớm tại `ep 23`)* |
+| `EXP-02` (`lr-0p0003`) | Adam `lr=0.0003`, `wd=0`, aug OFF, `bs=32` | `resnet18_etl7-hiragana46-clean-v1_lr-0p0003_s42_20261217-1842` | `early_stop` / `22` | `0.025887` (`ep 17`) | `99.2961%` | `ep 10`: `val_loss=0.034859`, `val_acc=99.2133%`; `ep 20`: `val_loss=0.036979`, `val_acc=98.8820%`; `ep 30`: `N/A` *(dừng sớm tại `ep 22`)* |
+| **`EXP-03` (`lr-0p0003-aug`)** | **Adam `lr=0.0003`, `wd=0`, aug ON, `bs=32`** | `resnet18_etl7-hiragana46-clean-v1_lr-0p0003-aug_s42_20261217-1852` | `early_stop` / `23` | **`0.019498` (`ep 18`)** | **`99.5859%`** | `ep 10`: `val_loss=0.054600`, `val_acc=98.6749%`; `ep 20`: `val_loss=0.331659`, `val_acc=91.8427%`; `ep 30`: `N/A` *(dừng sớm tại `ep 23`)* |
 
-### 13.3. Chốt ứng viên đóng băng cho `RES-06` (theo tập Validation)
+### 13.3. Phân tích Learning Rate, Augmentation & Chốt ứng viên cho `RES-06`
 
-- **Lựa chọn LR (`EXP-01` vs `EXP-02`):** `lr=0.0003` (`val_loss=0.025887`, `val_acc=99.2961%`) cải thiện rõ rệt so với `lr=0.001` (`val_loss=0.044664`, `val_acc=98.9234%`), nên được chọn làm LR cố định cho `EXP-03` (`experiments/configs/resnet18_exp03_aug.yaml`).
-- **Tác động Augmentation (`EXP-02` vs `EXP-03`):** Bật train-only label-preserving augmentation tiếp tục giảm `val_loss` từ `0.025887` xuống `0.019498` và nâng `val_acc` lên `99.5859%` tại epoch `18`.
-- **Run đóng băng cho Final Evaluation (`RES-06`):** `resnet18_etl7-hiragana46-clean-v1_lr-0p0003-aug_s42_20261217-1852` (`best.pt` tại epoch `18`, chưa đánh giá trên tập `test`).
+- **Ảnh hưởng của Learning Rate (`EXP-01` vs `EXP-02`):** Hạ `lr` từ `0.001` xuống `0.0003` giúp giảm `best_val_loss` từ `0.044664` (`ep 7`) xuống `0.025887` (`ep 17`) và tăng `val_accuracy` từ `98.9234%` lên `99.2961%`. Với `lr=0.0003`, quá trình tối ưu hội tụ ổn định hơn trước khi kích hoạt early stopping (`ep 22` so với `ep 12`).
+- **Ảnh hưởng của Augmentation (`EXP-02` vs `EXP-03`):** Bật train-only label-preserving augmentation tiếp tục cải thiện `best_val_loss` từ `0.025887` xuống `0.019498` và nâng `val_accuracy` lên `99.5859%` tại `ep 18`.
+- **Biến động validation & lý do dùng `best.pt` thay vì `last.pt`:** `EXP-03` xuất hiện dao động validation rõ rệt ở một số epoch (ví dụ `ep 20` có `val_loss=0.331659`, `val_acc=91.8427%` trước khi dừng sớm ở `ep 23`), có thể liên quan đến batch normalization statistics và biến thiên ngẫu nhiên khi train với augmentation. Việc khôi phục `best.pt` (lưu tại `ep 18`, nơi `val_loss` đạt cực tiểu `0.019498`) đảm bảo đánh giá đúng trạng thái tổng quát hóa tốt nhất theo protocol thay vì trạng thái bị dao động ở cuối run (`last.pt`).
+- **Giới hạn thống kê:** Toàn bộ kết quả trên đo trên một seed cố định (`seed=42`); chưa có thực nghiệm đa seed nên chưa kết luận về độ ổn định phương sai giữa các seed khác nhau.
+- **Run đóng băng cho Final Evaluation (`RES-06`):** `resnet18_etl7-hiragana46-clean-v1_lr-0p0003-aug_s42_20261217-1852` (`best.pt`, epoch `18`).
+
+## 14. Đánh giá Final Test, Benchmark & Phân tích lỗi (`RES-06`)
+
+### 14.1. Metadata & Provenance bản đóng băng
+
+- **Run ID:** `resnet18_etl7-hiragana46-clean-v1_lr-0p0003-aug_s42_20261217-1852` (`best.pt`, epoch `18`)
+- **Checkpoint SHA256:** `078acfe1ea89565719fbecca34feb831fee214a6551a0b060dde7e43bdb902df`
+- **Training source commit:** `80b2498` | **Evaluation source commit:** `b5894e9ef9232c37e3314397cb7deafe5de78746`
+- **Dataset:** `etl7-hiragana46-clean-v1` (`split=test`, `run_stage=final`, `n_samples=2415`, `num_classes=46`)
+- **Split digest SHA256:** `e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2`
+- **Label mapping SHA256:** `9ea20b1e3ab46f81ebb225bdb1556fa69f8b83c329a60a877c13a2f1c3494986`
+
+### 14.2. Final Test Metrics (`schema_version=1`, `unit=ratio_0_1`)
+
+| Metric | Giá trị (`ratio_0_1`) | Quy đổi (%) | Ghi chú |
+|---|---:|---:|---|
+| `accuracy` | `0.9929606625258799` | `99.2961%` | `2,398 / 2,415` mẫu đúng (`17` lỗi) |
+| `macro_precision` | `0.9930936952277973` | `99.3094%` | Macro-averaged 46 lớp (`zero_division=0.0`) |
+| `macro_recall` | `0.992924528301887` | `99.2925%` | Macro-averaged 46 lớp |
+| `macro_f1` | `0.9929430378807659` | `99.2943%` | `22 / 46` lớp đạt `F1 = 1.0` |
+
+### 14.3. Benchmark suy luận trên Google Colab Tesla T4 (`FP32`, `batch_size=32`)
+
+Đo bằng `scripts.evaluate --run-benchmark` (`PyTorch 2.14.1+cu130`, `CUDA 13.0`, `input_shape=(32, 3, 64, 64)`, `warmup_runs=10`, `timed_runs=50`). Lưu ý: benchmark chỉ đo **forward pass** trên tensor GPU, không bao gồm chi phí đọc ảnh/preprocessing; trường `*_mb` trong `benchmark.json` dùng quy đổi `bytes / 1024²` (tức **MiB**).
+
+| Chỉ số | Giá trị đo | Đơn vị / Ghi chú |
+|---|---:|---|
+| `total_parameters` / `trainable_parameters` | `11,200,110` / `11,200,110` | `non_trainable=0` |
+| `checkpoint_file_bytes` / `checkpoint_file_mb` | `134,549,843` B / `128.3167` MiB | Full training checkpoint (`best.pt`) |
+| `weights_only_bytes` / `weights_only_mb` | `44,879,115` B / `42.8001` MiB | State dict FP32 |
+| `median_ms` / `mean_ms` / `min_ms` / `p95_ms` | `3.4659` / `4.8196` / `3.2934` / `7.1652` | ms / batch 32 ảnh |
+| `median_ms_per_sample` | `0.1083` | ms / ảnh |
+| `throughput_samples_per_sec` | `9232.69` | mẫu / giây |
+| `peak_cuda_memory_mb` | `70.7769` | MiB (`max_memory_allocated`, forward-only) |
+
+### 14.4. Phân tích lỗi (`17` mẫu sai trên `2,415` ảnh `test`)
+
+- **Phân bố lỗi:** Ma trận nhầm lẫn `46×46` có tổng đúng `2,415`; có `17` mẫu dự đoán sai rơi vào `17` cặp nhầm lẫn có hướng khác nhau (mỗi cặp xuất hiện đúng `1` lần), cho thấy không có một cặp lỗi hệ thống lặp lại chi phối toàn bộ tập test.
+- **Một số cặp tiêu biểu từ `misclassified_samples.csv`:**
+  - `る (ru) → ろ (ro)` (`confidence=0.999735`): Hai ký tự chỉ khác nhau ở nét vòng khép ở đuôi dưới (`る` có vòng khép, `ろ` để mở). Khi nét viết tay khép hờ hoặc mảnh, hình dạng tổng thể rất gần nhau.
+  - `く (ku) → こ (ko)` (`confidence=0.999477`): Nhầm giữa nét gập đơn và hai nét ngang ngắn khi góc nghiêng/độ mở nét biến thiên.
+  - `と (to) → て (te)` (`confidence=0.987348`): Cả hai đều có phần thân cong phía dưới; khác biệt chủ yếu nằm ở nét xiên trên của `と`.
+  - `き (ki) → ま (ma)` (`confidence=0.957492`): Cùng có hai nét ngang cắt trục dọc và phần bụng dưới; khi nét nối hoặc nét móc dưới viết liền/biến dạng dễ bị nhầm.
+  - `の (no) → ぬ (nu)` (`confidence=0.936940`): `ぬ` có thêm nét cắt và vòng nhỏ ở đuôi so với nét xoắn đơn của `の`.
+- **Lưu ý & Hạn chế:**
+  - Giá trị `confidence` nêu trên là **uncalibrated softmax probability** (chỉ dùng để tham khảo thứ tự ưu tiên khi rà soát ảnh lỗi, không đại diện cho xác suất hiệu chuẩn thực tế).
+  - Chưa thực hiện trích xuất/kiểm chứng feature map trung gian qua từng residual stage (`layer1`..`layer4`), do đó **không** quy kết skip connection hay stem `7×7` là nguyên nhân trực tiếp gây ra các lỗi cụ thể trên.
+
+## 15. Bàn giao Model & Tái lập (`RES-07`)
+
+- **Checkpoint đóng băng:** `checkpoints/resnet18_etl7-hiragana46-clean-v1_lr-0p0003-aug_s42_20261217-1852/best.pt` (trên Drive nhóm, tham chiếu qua `PATHS["model_artifacts"]`, không commit vào Git).
+- **Artifact đánh giá chính thức:** `PATHS["metrics"]/resnet18_final_test/` (`frozen_run.json`, `metrics.json`, `benchmark.json`, `confusion_matrix.{json,csv,png}`, `per_class_metrics.csv`, `confused_pairs.csv`, `misclassified_samples.csv`, `error_gallery.png`, `evaluate_stdout.txt`).
+- **Tái lập & kiểm tra reload:** Dùng `notebooks/resnet18_final.py` (`export_resnet18_handoff`, `verify_resnet18_reload_and_train_inference`) trong [notebooks/models/03_resnet18.ipynb](../../notebooks/models/03_resnet18.ipynb) để kiểm tra `load_checkpoint(..., expected_model_key="resnet18")`, `build_model(num_classes=46).eval()`, `torch.inference_mode()` trên 1 ảnh `train` split và xuất `handoff_bundle.json` idempotent.
