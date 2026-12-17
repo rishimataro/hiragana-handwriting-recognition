@@ -9,6 +9,7 @@ Weights are strictly randomly initialized; no pretrained checkpoints or download
 from __future__ import annotations
 
 import importlib
+import time
 from typing import Any
 
 from src.models.resnet18.blocks import BasicBlock, make_projection_shortcut, validate_positive_int
@@ -247,4 +248,72 @@ def count_parameters(model: Any) -> dict[str, int]:
         "total_parameters": total,
         "trainable_parameters": trainable,
         "non_trainable_parameters": total - trainable,
+    }
+
+
+def profile_smoke_step(
+    model: Any,
+    *,
+    batch_size: int = 32,
+    input_size: tuple[int, int] = (64, 64),
+    in_channels: int = 3,
+    num_classes: int = 46,
+    device: str = "auto",
+    steps: int = 10,
+) -> dict[str, Any]:
+    """Measure synthetic forward/backward step latency and peak CUDA memory (RES-02)."""
+    if not isinstance(batch_size, int) or isinstance(batch_size, bool) or batch_size < 1:
+        raise ValueError(f"batch_size must be >= 1, got {batch_size!r}")
+    if not isinstance(steps, int) or isinstance(steps, bool) or steps < 1:
+        raise ValueError(f"steps must be >= 1, got {steps!r}")
+
+    torch_mod = _require_torch()
+    if device == "auto":
+        resolved_device = torch_mod.device("cuda" if torch_mod.cuda.is_available() else "cpu")
+    else:
+        resolved_device = torch_mod.device(device)
+
+    model.to(resolved_device)
+    model.train()
+    criterion = torch_mod.nn.CrossEntropyLoss()
+    optimizer = torch_mod.optim.Adam(model.parameters(), lr=1e-3)
+
+    x = torch_mod.randn(
+        batch_size, in_channels, input_size[0], input_size[1], device=resolved_device
+    )
+    y = torch_mod.randint(
+        0, num_classes, (batch_size,), dtype=torch_mod.long, device=resolved_device
+    )
+
+    is_cuda = resolved_device.type == "cuda"
+    if is_cuda:
+        torch_mod.cuda.reset_peak_memory_stats(resolved_device)
+        torch_mod.cuda.synchronize(resolved_device)
+
+    t0 = time.perf_counter()
+    for _ in range(steps):
+        optimizer.zero_grad(set_to_none=True)
+        logits = model(x)
+        loss = criterion(logits, y)
+        loss.backward()
+        optimizer.step()
+    if is_cuda:
+        torch_mod.cuda.synchronize(resolved_device)
+    elapsed = time.perf_counter() - t0
+
+    peak_mem_mb = (
+        round(float(torch_mod.cuda.max_memory_allocated(resolved_device)) / (1024.0 * 1024.0), 3)
+        if is_cuda
+        else None
+    )
+    counts = count_parameters(model)
+    return {
+        "device": str(resolved_device),
+        "batch_size": batch_size,
+        "steps": steps,
+        "total_parameters": counts["total_parameters"],
+        "trainable_parameters": counts["trainable_parameters"],
+        "total_seconds": round(elapsed, 6),
+        "mean_step_seconds": round(elapsed / steps, 6),
+        "peak_cuda_memory_mb": peak_mem_mb,
     }

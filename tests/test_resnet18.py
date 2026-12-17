@@ -30,7 +30,12 @@ def test_resnet18_config_composes() -> None:
 
 def test_resnet18_architecture_spec_and_validation() -> None:
     """Pure-Python stage spec matches ResNet-18 [2, 2, 2, 2] and validates inputs."""
-    from src.models.resnet18.model import build_model, count_parameters, get_architecture_spec
+    from src.models.resnet18.model import (
+        build_model,
+        count_parameters,
+        get_architecture_spec,
+        profile_smoke_step,
+    )
 
     spec = get_architecture_spec(num_classes=46, in_channels=3, input_size=(64, 64))
     assert spec["name"] == "resnet18"
@@ -64,6 +69,10 @@ def test_resnet18_architecture_spec_and_validation() -> None:
         build_model(num_classes=46, unknown_arg=123)
     with pytest.raises(ValueError, match="input_size"):
         get_architecture_spec(input_size=(16, 16))
+    with pytest.raises(ValueError, match="batch_size"):
+        profile_smoke_step(None, batch_size=0)
+    with pytest.raises(ValueError, match="steps"):
+        profile_smoke_step(None, steps=0)
 
     if not HAS_TORCH:
         with pytest.raises(RuntimeError, match="PyTorch"):
@@ -125,7 +134,7 @@ def test_resnet18_blocks_scratch_init_and_input_validation() -> None:
     """Verify BasicBlock shapes, scratch randomness, parameter counts, and input checks."""
     import torch
 
-    from src.models.resnet18 import BasicBlock, build_model, count_parameters
+    from src.models.resnet18 import BasicBlock, build_model, count_parameters, profile_smoke_step
 
     identity_block = BasicBlock(in_channels=64, out_channels=64, stride=1)
     x_id = torch.randn(2, 64, 16, 16, requires_grad=True)
@@ -173,6 +182,16 @@ def test_resnet18_blocks_scratch_init_and_input_validation() -> None:
         model_a(torch.randn(2, 1, 64, 64))
     with pytest.raises(ValueError, match="spatial dimensions"):
         model_a(torch.randn(2, 3, 16, 16))
+
+    profile = profile_smoke_step(model_a, batch_size=2, device="cpu", steps=1)
+    assert profile["device"] == "cpu"
+    assert profile["batch_size"] == 2
+    assert profile["steps"] == 1
+    assert profile["total_parameters"] == 11_200_110
+    assert profile["trainable_parameters"] == 11_200_110
+    assert profile["total_seconds"] > 0.0
+    assert profile["mean_step_seconds"] > 0.0
+    assert profile["peak_cuda_memory_mb"] is None
 
 
 @pytest.mark.skipif(not HAS_TORCH, reason="PyTorch is not installed in this environment")
