@@ -569,15 +569,17 @@ def test_resnet18_handoff_idempotency_and_notebook_run_all_guards(tmp_path: Path
     assert reused == {"confusion_matrix": cm_fig, "error_gallery": gal_fig}
     assert cm_fig.read_bytes() == b"cm-png"
 
-    # Notebook Run-All safety: all RUN_* flags must default to False
+    # Notebook Run-All safety: all RUN_* / REFRESH_* flags must default to False
     nb = json.loads(Path("notebooks/models/03_resnet18.ipynb").read_text(encoding="utf-8"))
     sources = {c.get("id"): "".join(c.get("source", [])) for c in nb["cells"]}
     for cell_id, flag in (
-        ("res-persistent-probe", "RUN_PERSISTENCE_PROBE = False"),
+        ("res-verify-env-source", "RUN_PERSISTENCE_PROBE = False"),
         ("res02-profile", "RUN_GPU_PROFILING = False"),
         ("res-exp00-train", "RUN_EXP00 = False"),
+        ("res-exp01-baseline", "RUN_EXP01 = False"),
         ("res-exp02-lr0003", "RUN_EXP02 = False"),
         ("res-exp03-aug", "RUN_EXP03 = False"),
         ("res06-run-once", "RUN_FINAL_TEST_ONCE = False"),
+        ("res06-hiragana-figures", "REFRESH_ERROR_GALLERY = False"),
     ):
         assert flag in sources[cell_id], f"Missing Run-All guard {flag!r} in {cell_id}"

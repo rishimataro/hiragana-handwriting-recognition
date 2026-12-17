@@ -381,12 +381,24 @@ def find_japanese_font_path(explicit_path: str | Path | None = None) -> Path | N
     return None
 
 
+def _fit_text_to_width(draw: Any, text: str, font: Any, max_width: int) -> str:
+    """Truncate text with ellipsis so it fits inside a gallery cell width."""
+    if draw.textlength(text, font=font) <= max_width:
+        return text
+    ellipsis = "..."
+    trimmed = text
+    while trimmed and draw.textlength(trimmed + ellipsis, font=font) > max_width:
+        trimmed = trimmed[:-1]
+    return (trimmed + ellipsis) if trimmed else ellipsis
+
+
 def render_hiragana_figures_from_saved(
     final_output_dir: str | Path,
     *,
     data_root: str | Path,
     label_mapping_path: str | Path,
     font_path: str | Path | None = None,
+    refresh_error_gallery: bool = False,
 ) -> dict[str, Path]:
     """Re-render presentation figures with Japanese font from saved JSON/CSV only."""
     import csv
@@ -396,7 +408,7 @@ def render_hiragana_figures_from_saved(
     final_dir = Path(final_output_dir)
     cm_out = final_dir / "confusion_matrix_hiragana.png"
     gallery_out = final_dir / "error_gallery_hiragana.png"
-    if cm_out.is_file() and gallery_out.is_file():
+    if cm_out.is_file() and gallery_out.is_file() and not refresh_error_gallery:
         return {"confusion_matrix": cm_out, "error_gallery": gallery_out}
 
     resolved_font = find_japanese_font_path(font_path)
@@ -427,7 +439,7 @@ def render_hiragana_figures_from_saved(
             title="ResNet-18 (EXP-03) — 46-Class Hiragana Confusion Matrix",
         )
 
-    if not gallery_out.is_file():
+    if not gallery_out.is_file() or refresh_error_gallery:
         pil_image = importlib.import_module("PIL.Image")
         pil_draw = importlib.import_module("PIL.ImageDraw")
         pil_font = importlib.import_module("PIL.ImageFont")
@@ -440,14 +452,15 @@ def render_hiragana_figures_from_saved(
 
         title_font = pil_font.truetype(str(resolved_font), size=15)
         body_font = pil_font.truetype(str(resolved_font), size=12)
-        small_font = pil_font.truetype(str(resolved_font), size=11)
+        small_font = pil_font.truetype(str(resolved_font), size=10)
 
         root = Path(data_root)
         selected = errors[:24]
         cols = min(6, max(1, len(selected)))
         rows = max(1, _math.ceil(len(selected) / cols))
-        thumb_size, header_h, pad, caption_h = 96, 38, 12, 54
-        cell_w, cell_h = 152, thumb_size + caption_h + 10
+        thumb_size, header_h, pad, caption_h = 96, 38, 12, 62
+        cell_w, cell_h = 156, thumb_size + caption_h + 10
+        text_max_w = cell_w - 16
         width = pad + cols * (cell_w + pad)
         height = header_h + pad + rows * (cell_h + pad)
 
@@ -480,8 +493,12 @@ def render_hiragana_figures_from_saved(
             p_lbl = f"{item.get('pred_character', '')}({item.get('pred_romaji', '')})"
             conf_val = item.get("pred_confidence")
             conf_str = f"p={float(conf_val):.3f}" if conf_val else "p=N/A"
-            draw.text((x0 + 8, img_y + thumb_size + 4), f"T:{t_lbl} P:{p_lbl}", fill=(30, 30, 30), font=body_font)
-            draw.text((x0 + 8, img_y + thumb_size + 24), f"{conf_str} | {item.get('sample_id', '')}", fill=(90, 95, 100), font=small_font)
+            line1 = _fit_text_to_width(draw, f"T:{t_lbl} P:{p_lbl}", body_font, text_max_w)
+            line2 = _fit_text_to_width(draw, conf_str, small_font, text_max_w)
+            line3 = _fit_text_to_width(draw, str(item.get("sample_id", "")), small_font, text_max_w)
+            draw.text((x0 + 8, img_y + thumb_size + 4), line1, fill=(30, 30, 30), font=body_font)
+            draw.text((x0 + 8, img_y + thumb_size + 24), line2, fill=(70, 75, 80), font=small_font)
+            draw.text((x0 + 8, img_y + thumb_size + 39), line3, fill=(100, 105, 110), font=small_font)
 
         gallery_out.parent.mkdir(parents=True, exist_ok=True)
         canvas.save(gallery_out)

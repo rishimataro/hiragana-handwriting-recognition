@@ -162,6 +162,9 @@ Tất cả các thí nghiệm sử dụng `etl7-hiragana46-clean-v1`, `seed=42`,
 
 ## 15. Bàn giao Model & Tái lập (`RES-07`)
 
-- **Checkpoint đóng băng:** `checkpoints/resnet18_etl7-hiragana46-clean-v1_lr-0p0003-aug_s42_20261217-1852/best.pt` (trên Drive nhóm, tham chiếu qua `PATHS["model_artifacts"]`, không commit vào Git).
-- **Artifact đánh giá chính thức:** `PATHS["metrics"]/resnet18_final_test/` (`frozen_run.json`, `metrics.json`, `benchmark.json`, `confusion_matrix.{json,csv,png}`, `per_class_metrics.csv`, `confused_pairs.csv`, `misclassified_samples.csv`, `error_gallery.png`, `evaluate_stdout.txt`).
-- **Tái lập & kiểm tra reload:** Dùng `notebooks/resnet18_final.py` (`export_resnet18_handoff`, `verify_resnet18_reload_and_train_inference`) trong [notebooks/models/03_resnet18.ipynb](../../notebooks/models/03_resnet18.ipynb) để kiểm tra `load_checkpoint(..., expected_model_key="resnet18")`, `build_model(num_classes=46).eval()`, `torch.inference_mode()` trên 1 ảnh `train` split và xuất `handoff_bundle.json` idempotent.
+- **Checkpoint đóng băng:** `checkpoints/resnet18_etl7-hiragana46-clean-v1_lr-0p0003-aug_s42_20261217-1852/best.pt` (`epoch=18`, `source_commit=80b2498`, `SHA256=078acfe1ea89565719fbecca34feb831fee214a6551a0b060dde7e43bdb902df`, lưu trên Drive nhóm qua `PATHS["model_artifacts"]`, không commit vào Git).
+- **Artifact đánh giá & bàn giao chính thức:** `PATHS["metrics"]/resnet18_final_test/` gồm `frozen_run.json`, `metrics.json`, `benchmark.json`, `confusion_matrix.{json,csv,png}`, `per_class_metrics.csv`, `confused_pairs.csv`, `misclassified_samples.csv`, `error_gallery.png`, `evaluate_stdout.txt`, `handoff_bundle.json` (`status=created`), cùng hai ảnh sửa font trình bày `confusion_matrix_hiragana.png` và `error_gallery_hiragana.png`.
+- **Kết quả kiểm tra reload & suy luận trên Colab T4 (`1215a5b`, `03_resnet18 (4).ipynb`):**
+  - `model_key`: `resnet18` | `checkpoint_epoch`: `18` | `num_classes`: `46` | `output_shape`: `[1, 46]` | `logits_finite`: `true`.
+  - Forward trong `model.eval()` + `torch.inference_mode()` trên 1 ảnh `train` (`sample_index=0`): `true_label=0 (あ)` → `predicted_label=0 (あ, romaji=a)`.
+- **Tái lập & trạng thái bàn giao:** Sử dụng `notebooks/resnet18_final.py` (`export_resnet18_handoff` idempotent, `verify_resnet18_reload_and_train_inference`) trong [notebooks/models/03_resnet18.ipynb](../../notebooks/models/03_resnet18.ipynb). Quyền truy cập Drive nhóm của các thành viên nhận bàn giao (`@rishimataro`, `@Mintori09`, `@TruyenThanhhhh`) đang chờ xác nhận chéo trước khi đóng issue `#25`.
