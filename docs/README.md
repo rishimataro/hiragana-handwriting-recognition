@@ -7,6 +7,7 @@ Trạng thái và điểm dừng hiện tại: [HANDOFF](../HANDOFF.md). Bảng 
 | Bắt đầu đóng góp | [README dự án](../README.md), [CONTRIBUTING](../CONTRIBUTING.md), [AGENTS](../AGENTS.md) |
 | Branch, PR, review | [Git workflow](GIT_WORKFLOW.md), [Team workflow](TEAM_WORKFLOW.md) |
 | Chạy Colab và dùng dataset | [Team quickstart](TEAM_QUICKSTART.md), [Colab guide](COLAB_GUIDE.md), [Data acquisition](DATA_ACQUISITION.md) |
+| Readiness của bốn thành viên | [ENV-03: bằng chứng và xác minh còn thiếu](environment_readiness.md) |
 | Hợp đồng và thiết kế | [Project specification](PROJECT_SPECIFICATION.md), [Architecture](ARCHITECTURE.md), [Dataset specification](DATASET_SPECIFICATION.md), [Experiment protocol](EXPERIMENT_PROTOCOL.md) |
 | Nghiên cứu/kết quả từng model | [ResNet-18](research/resnet18.md), [VGG-16](research/vgg16.md), [DenseNet-121](research/densenet121.md), [MobileNetV3-Small](research/mobilenetv3.md) |
 | Cấu hình/run | [Experiments](../experiments/README.md), [Decisions](decisions/README.md) |
