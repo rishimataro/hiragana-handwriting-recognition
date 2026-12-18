@@ -22,13 +22,13 @@ Trước khi thu thập: ghi nguồn, thời điểm truy cập, điều kiện 
 
 Thứ tự 46 lớp đã chốt ở DATA-02 theo thứ tự **Gojūon (`class_order = "gojuon"`)**: `0: あ (0xb1)` … `43: わ (0xdc)`, `44: を (0xa6)`, `45: ん (0xdd)` — trùng khớp thứ tự record gốc trong ETL-7 (`000000..009199`) và thứ tự mã Unicode của 46 Hiragana cơ bản (`U+3042..U+3093`). Tuyệt đối không dùng `chr(int(code, 16))` (Latin-1) và không sắp xếp thô theo chuỗi hex làm đưa `0xa6` (`を`) lên nhãn `0`.
 
-## Tổ chức dữ liệu và manifest dự kiến
+## Tổ chức dữ liệu và manifest
 
-`data/raw/`: PNG nguồn do nhóm cung cấp, bất biến. `data/processed/`: acquisition snapshot DATA-01 (`etl7_png_snapshot_v1`, 16.800 ảnh / 48 mã) và clean snapshot DATA-02 (`etl7_hiragana46_clean_v1`, 16.100 ảnh / 46 lớp, giữ nguyên pixels 64×63 grayscale `L`). `data/manifests/`: đã có `label_mapping.json` chuẩn hóa duy nhất (thay cho tên gợi ý `class_names.json` trong backlog cũ); các file split `train.csv`, `validation.csv`, `test.csv` sẽ tạo ở DATA-05. Các path được cấu hình hoặc truyền CLI, không hard-code ổ đĩa Windows hay Drive vào module.
+`data/raw/`: PNG nguồn do nhóm cung cấp, bất biến. `data/processed/`: acquisition snapshot DATA-01 (`etl7_png_snapshot_v1`, 16.800 ảnh / 48 mã) và clean snapshot DATA-02 (`etl7_hiragana46_clean_v1`, 16.100 ảnh / 46 lớp, giữ nguyên pixels 64×63 grayscale `L`). `data/manifests/`: đã có `label_mapping.json` chuẩn hóa duy nhất (thay cho tên gợi ý `class_names.json` trong backlog cũ); các file split `train.csv`, `validation.csv`, `test.csv` đã cố định ở DATA-05/08. Các path được cấu hình hoặc truyền CLI, không hard-code ổ đĩa Windows hay Drive vào module.
 
 Acquisition manifest tách riêng trong output DATA-01: `sample_id,image_path,source_label,source_record_id,writer_id,width,height,mode,sha256,source_sha256`. `writer_id` rỗng, `source_record_id` là relative PNG path; không diễn giải là binary offset.
 
-Clean manifest trong output DATA-02 (`clean_manifest.csv`): `sample_id,image_path,label,character,source_label,source_record_id,writer_id,width,height,mode,sha256,source_sha256,pixel_sha256`, kèm `cleaning_report.json`, `isolated_conflicts.csv`, `rejected_records.jsonl` và `spotcheck_confusable.png`. Đề xuất CSV mỗi split ở DATA-05 với `sample_id,image_path,label,writer_id,source_record_id`; đường dẫn tương đối tới processed root, không có `..` hoặc path thoát root. Không công bố writer identity hoặc metadata bị hạn chế phân phối; nếu nguồn không cho chia sẻ, lưu metadata ngoài Git.
+Clean manifest trong output DATA-02 (`clean_manifest.csv`): `sample_id,image_path,label,character,source_label,source_record_id,writer_id,width,height,mode,sha256,source_sha256,pixel_sha256`, kèm `cleaning_report.json`, `isolated_conflicts.csv`, `rejected_records.jsonl` và `spotcheck_confusable.png`. CSV mỗi split ở DATA-05 có schema `sample_id,image_path,label,writer_id,source_record_id`; đường dẫn tương đối tới processed root, không có `..` hoặc path thoát root. Không công bố writer identity hoặc metadata bị hạn chế phân phối; nếu nguồn không cho chia sẻ, lưu metadata ngoài Git.
 
 ## Làm sạch và EDA
 
@@ -42,7 +42,7 @@ Split thực hiện trước augmentation; không có `sample_id`, `source_recor
 
 ## Preprocessing và augmentation
 
-Đề xuất: chuẩn hóa hướng/polarity sau EDA, resize 64×64, grayscale → ba kênh, chuyển float `[0,1]`, normalize mean/std `[0.5,0.5,0.5]`. Mean/std này là giả thuyết khởi đầu, không phải thống kê ETL đã đo; nếu dùng thống kê phải tính trên train và áp dụng giống nhau cho validation/test/inference.
+Đã chốt trong config: bright_foreground, crop bbox Otsu có margin, resize 64×64, grayscale → ba kênh, chuyển float `[0,1]`, normalize mean/std `[0.5,0.5,0.5]`. Mean/std này là hằng số đã chọn, không phải thống kê ETL đã đo; nếu dùng thống kê phải tính trên train và áp dụng giống nhau cho validation/test/inference.
 
 Train augmentation có thể gồm rotation/translation nhỏ, cần xem ảnh để tránh đổi nghĩa ký tự. Không horizontal/vertical flip. Validation/test/inference chỉ dùng preprocessing xác định, không augmentation ngẫu nhiên. Ghi mọi thay đổi vào config/experiment protocol và tái chạy mô hình chịu ảnh hưởng.
 
