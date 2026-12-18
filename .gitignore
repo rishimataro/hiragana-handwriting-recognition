@@ -274,3 +274,5 @@ wandb/
 mlruns/
 runs/
 lightning_logs/
+.agents
+

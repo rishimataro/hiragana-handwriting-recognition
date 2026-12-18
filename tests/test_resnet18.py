@@ -1,0 +1,289 @@
+"""Unit and contract tests for ResNet-18 architecture (RES-01)."""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+HAS_TORCH = importlib.util.find_spec("torch") is not None
+
+
+def test_resnet18_config_composes() -> None:
+    """Model YAML composes cleanly with base/dataset configs and scratch constraints."""
+    from src.utils.config import compose_config
+
+    resolved = compose_config(
+        base_config_path="configs/base.yaml",
+        dataset_config_path="configs/dataset.yaml",
+        model_config_path="configs/models/resnet18.yaml",
+        require_model=True,
+    )
+    assert resolved["model"]["name"] == "resnet18"
+    assert resolved["model"]["variant"] == "resnet18"
+    assert resolved["model"]["weights"] is None
+    assert resolved["data_contract"]["num_classes"] == 46
+    assert resolved["data_contract"]["image_size"] == [64, 64]
+    assert resolved["data_contract"]["input_channels"] == 3
+
+
+def test_resnet18_architecture_spec_and_validation() -> None:
+    """Pure-Python stage spec matches ResNet-18 [2, 2, 2, 2] and validates inputs."""
+    from src.models.resnet18.model import (
+        build_model,
+        count_parameters,
+        get_architecture_spec,
+        profile_smoke_step,
+    )
+
+    spec = get_architecture_spec(num_classes=46, in_channels=3, input_size=(64, 64))
+    assert spec["name"] == "resnet18"
+    assert spec["variant"] == "resnet18"
+    assert spec["weights"] is None
+    assert spec["has_softmax"] is False
+    assert spec["block_counts"] == [2, 2, 2, 2]
+    assert [s["out_channels"] for s in spec["stages"]] == [64, 128, 256, 512]
+    assert spec["spatial_schedule_64x64"] == [
+        (64, 64),
+        (32, 32),
+        (16, 16),
+        (16, 16),
+        (8, 8),
+        (4, 4),
+        (2, 2),
+    ]
+    assert spec["classifier_in_features"] == 512
+
+    with pytest.raises(ValueError, match="num_classes"):
+        build_model(num_classes=0)
+    with pytest.raises(ValueError, match="num_classes"):
+        build_model(num_classes=-5)
+    with pytest.raises(ValueError, match="num_classes"):
+        build_model(num_classes=True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="in_channels"):
+        build_model(num_classes=46, in_channels=0)
+    with pytest.raises(ValueError, match="in_channels"):
+        build_model(num_classes=46, in_channels=-1)
+    with pytest.raises(ValueError, match="Unsupported"):
+        build_model(num_classes=46, unknown_arg=123)
+    with pytest.raises(ValueError, match="input_size"):
+        get_architecture_spec(input_size=(16, 16))
+    with pytest.raises(ValueError, match="batch_size"):
+        profile_smoke_step(None, batch_size=0)
+    with pytest.raises(ValueError, match="steps"):
+        profile_smoke_step(None, steps=0)
+
+    if not HAS_TORCH:
+        with pytest.raises(RuntimeError, match="PyTorch"):
+            build_model(num_classes=46)
+        with pytest.raises(RuntimeError, match="PyTorch"):
+            count_parameters(object())
+
+
+def test_resnet18_source_has_no_pretrained_or_softmax() -> None:
+    """Source files must not reference torchvision, pretrained weights, or Softmax."""
+    root = Path("src/models/resnet18")
+    for name in ("blocks.py", "model.py", "__init__.py"):
+        text = (root / name).read_text(encoding="utf-8")
+        assert "torchvision" not in text
+        assert "load_state_dict_from_url" not in text
+        assert "Softmax" not in text
+        assert "softmax(" not in text
+
+
+@pytest.mark.skipif(not HAS_TORCH, reason="PyTorch is not installed in this environment")
+@pytest.mark.parametrize("batch_size", [1, 2, 8])
+def test_resnet18_batch_sizes_and_gradients(batch_size: int) -> None:
+    """Forward and backward with CrossEntropyLoss work across batch sizes without NaNs."""
+    import torch
+    from torch import nn
+
+    from src.models.resnet18 import build_model
+
+    torch.manual_seed(42)
+    model = build_model(num_classes=46)
+    x = torch.randn(batch_size, 3, 64, 64)
+    y = torch.randint(0, 46, (batch_size,), dtype=torch.long)
+
+    if batch_size == 1:
+        model.eval()
+        with torch.no_grad():
+            logits = model(x)
+        assert logits.shape == (1, 46)
+        assert logits.dtype == torch.float32
+        assert torch.isfinite(logits).all()
+        return
+
+    model.train()
+    logits = model(x)
+    assert logits.shape == (batch_size, 46)
+    assert logits.dtype == torch.float32
+    assert torch.isfinite(logits).all()
+    assert not torch.allclose(logits.sum(dim=1), torch.ones(batch_size), atol=1e-3)
+
+    loss = nn.CrossEntropyLoss()(logits, y)
+    assert torch.isfinite(loss)
+    loss.backward()
+    grads = [p.grad for p in model.parameters() if p.requires_grad]
+    assert grads and all(g is not None and torch.isfinite(g).all() for g in grads)
+
+
+@pytest.mark.skipif(not HAS_TORCH, reason="PyTorch is not installed in this environment")
+def test_resnet18_blocks_scratch_init_and_input_validation() -> None:
+    """Verify BasicBlock shapes, scratch randomness, parameter counts, and input checks."""
+    import torch
+
+    from src.models.resnet18 import BasicBlock, build_model, count_parameters, profile_smoke_step
+
+    identity_block = BasicBlock(in_channels=64, out_channels=64, stride=1)
+    x_id = torch.randn(2, 64, 16, 16, requires_grad=True)
+    out_id = identity_block(x_id)
+    assert out_id.shape == (2, 64, 16, 16)
+    assert torch.isfinite(out_id).all()
+    out_id.sum().backward()
+    assert x_id.grad is not None and torch.isfinite(x_id.grad).all()
+    assert all(
+        p.grad is not None and torch.isfinite(p.grad).all() for p in identity_block.parameters()
+    )
+
+    proj_block = BasicBlock(in_channels=64, out_channels=128, stride=2)
+    x_proj = torch.randn(2, 64, 16, 16, requires_grad=True)
+    out_proj = proj_block(x_proj)
+    assert out_proj.shape == (2, 128, 8, 8)
+    assert torch.isfinite(out_proj).all()
+    out_proj.sum().backward()
+    assert x_proj.grad is not None and torch.isfinite(x_proj.grad).all()
+    assert proj_block.downsample is not None
+    assert all(
+        p.grad is not None and torch.isfinite(p.grad).all()
+        for p in proj_block.downsample.parameters()
+    )
+    assert all(
+        p.grad is not None and torch.isfinite(p.grad).all() for p in proj_block.parameters()
+    )
+
+    torch.manual_seed(42)
+    model_a = build_model(num_classes=46)
+    torch.manual_seed(99)
+    model_b = build_model(num_classes=46)
+    assert any(not torch.equal(a, b) for a, b in zip(model_a.parameters(), model_b.parameters()))
+
+    counts = count_parameters(model_a)
+    assert counts["total_parameters"] == 11_200_110
+    assert counts["trainable_parameters"] == 11_200_110
+    assert counts["non_trainable_parameters"] == 0
+    assert isinstance(model_a, torch.nn.Module)
+    assert all(p.requires_grad for p in model_a.parameters())
+
+    with pytest.raises(ValueError, match="4D"):
+        model_a(torch.randn(3, 64, 64))
+    with pytest.raises(ValueError, match="channels"):
+        model_a(torch.randn(2, 1, 64, 64))
+    with pytest.raises(ValueError, match="spatial dimensions"):
+        model_a(torch.randn(2, 3, 16, 16))
+
+    profile = profile_smoke_step(model_a, batch_size=2, device="cpu", steps=1)
+    assert profile["device"] == "cpu"
+    assert profile["batch_size"] == 2
+    assert profile["steps"] == 1
+    assert profile["total_parameters"] == 11_200_110
+    assert profile["trainable_parameters"] == 11_200_110
+    assert profile["total_seconds"] > 0.0
+    assert profile["mean_step_seconds"] > 0.0
+    assert profile["peak_cuda_memory_mb"] is None
+
+
+@pytest.mark.skipif(not HAS_TORCH, reason="PyTorch is not installed in this environment")
+def test_resnet18_stage_shapes_and_structure() -> None:
+    """Verify standard stem, [2, 2, 2, 2] stages, and exact 64x64 intermediate tensor shapes."""
+    import torch
+
+    from src.models.resnet18 import BasicBlock, build_model
+
+    model = build_model(num_classes=46)
+    model.eval()
+    assert model.conv1.kernel_size == (7, 7)
+    assert model.conv1.stride == (2, 2)
+    assert isinstance(model.maxpool, torch.nn.MaxPool2d)
+    for layer in (model.layer1, model.layer2, model.layer3, model.layer4):
+        assert len(layer) == 2
+        assert all(isinstance(block, BasicBlock) for block in layer)
+    assert model.fc.in_features == 512
+    assert model.fc.out_features == 46
+
+    observed: dict[str, tuple[int, ...]] = {}
+    hooks = []
+    for name in ("conv1", "maxpool", "layer1", "layer2", "layer3", "layer4", "avgpool", "fc"):
+        mod = getattr(model, name)
+        hooks.append(
+            mod.register_forward_hook(
+                lambda _m, _inp, out, key=name: observed.__setitem__(key, tuple(out.shape))
+            )
+        )
+    try:
+        with torch.no_grad():
+            logits = model(torch.randn(2, 3, 64, 64))
+    finally:
+        for h in hooks:
+            h.remove()
+
+    assert observed == {
+        "conv1": (2, 64, 32, 32),
+        "maxpool": (2, 64, 16, 16),
+        "layer1": (2, 64, 16, 16),
+        "layer2": (2, 128, 8, 8),
+        "layer3": (2, 256, 4, 4),
+        "layer4": (2, 512, 2, 2),
+        "avgpool": (2, 512, 1, 1),
+        "fc": (2, 46),
+    }
+    assert logits.shape == (2, 46)
+
+
+@pytest.mark.skipif(not HAS_TORCH, reason="PyTorch is not installed in this environment")
+def test_resnet18_reproducibility_optimizer_step_and_roundtrip(tmp_path: Path) -> None:
+    """Verify seeded init reproducibility, optimizer step updates, and state_dict round-trip."""
+    import torch
+    from torch import nn
+
+    from src.models.resnet18 import build_model
+
+    # Same seed produces identical state_dict
+    torch.manual_seed(42)
+    m1 = build_model(num_classes=46)
+    torch.manual_seed(42)
+    m2 = build_model(num_classes=46)
+    for k in m1.state_dict():
+        assert torch.equal(m1.state_dict()[k], m2.state_dict()[k])
+
+    # Optimizer step updates weights and keeps parameters finite
+    m1.train()
+    opt = torch.optim.Adam(m1.parameters(), lr=1e-3)
+    before_fc = m1.fc.weight.detach().clone()
+    x = torch.randn(4, 3, 64, 64)
+    y = torch.tensor([0, 15, 30, 45], dtype=torch.long)
+    loss = nn.CrossEntropyLoss()(m1(x), y)
+    opt.zero_grad()
+    loss.backward()
+    opt.step()
+    assert not torch.equal(before_fc, m1.fc.weight.detach())
+    assert all(torch.isfinite(p).all() for p in m1.parameters())
+
+    # Save/load state_dict round-trip in eval mode
+    m1.eval()
+    eval_x = torch.randn(2, 3, 64, 64)
+    with torch.no_grad():
+        expected_out = m1(eval_x)
+    ckpt_file = tmp_path / "resnet18_roundtrip.pt"
+    torch.save(m1.state_dict(), ckpt_file)
+
+    reloaded = build_model(num_classes=46)
+    loaded_state = torch.load(ckpt_file, map_location="cpu", weights_only=True)
+    incompatible = reloaded.load_state_dict(loaded_state, strict=True)
+    assert incompatible.missing_keys == []
+    assert incompatible.unexpected_keys == []
+    reloaded.eval()
+    with torch.no_grad():
+        actual_out = reloaded(eval_x)
+    torch.testing.assert_close(actual_out, expected_out)
