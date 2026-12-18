@@ -2,7 +2,7 @@
 
 ## Trạng thái
 
-Đây là protocol khởi đầu cần nhóm xác nhận, chưa có run hoặc kết quả. Không xem default epoch/LR/batch size trong config là tối ưu. Chưa chốt ETL subset, dependencies hoặc ngân sách GPU.
+Cập nhật 15/12/2026: dataset `etl7-hiragana46-clean-v1` và manifests V1 đã đóng băng; MobileNetV3-Small đã chọn EXP-04 bằng validation, DenseNet-121 đã có final test. Bằng chứng và cấu hình từng run ở [research MobileNetV3](research/mobilenetv3.md), [research DenseNet](research/densenet121.md) và [HANDOFF](../HANDOFF.md). Default config là điểm xuất phát; không thay protocol hoặc tuning sau khi xem test. Ngân sách GPU và protocol nhiều seed chưa được chốt cho toàn nhóm.
 
 ## So sánh công bằng
 

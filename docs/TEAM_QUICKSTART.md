@@ -33,13 +33,17 @@ spec.loader.exec_module(environment_setup)
 
 # Đổi model_name theo đúng phần của bạn:
 # "resnet18" | "vgg16" | "densenet121" | "mobilenetv3"
-env = environment_setup.setup_environment(model_name="resnet18", require_team_drive=True)
+env = environment_setup.setup_environment(
+    model_name="resnet18",
+    repo_dir="/content/hiragana-handwriting-recognition",
+    require_team_drive=True,
+)
 PATHS = env["paths"]
 ```
 
 **Hàm này tự động làm hết các việc sau:**
 1. Mount Google Drive và kết nối vào thư mục nhóm **`Bài tập nhóm`** (tự tạo shortcut nếu Drive bạn chưa có; cần Gmail đã được cấp quyền Editor).
-2. Tự động đồng bộ code trên Drive (`PATHS["repo_dir"]`), giữ `Archive.zip` và bản sạch `etl7_hiragana46_clean_v1.zip` trên Drive.
+2. Thiết lập checkout code riêng trên SSD Colab (`PATHS["repo_dir"]`), giữ `Archive.zip` và bản sạch `etl7_hiragana46_clean_v1.zip` trên Drive.
 3. Giải nén bộ ảnh sạch (`16.100` ảnh, `46` lớp) ra ổ SSD tốc độ cao của Colab tại `PATHS["clean_dir"]` (`/content/.etl7_cache/etl7_hiragana46_clean_v1`) để train nhanh và không bị rớt file.
 
 Sau đó chạy 1 lệnh kiểm tra dataset & PyTorch batch:
@@ -62,7 +66,7 @@ python -m pip install -r requirements-dev.txt
 ```
 
 - Chỉ dùng máy cá nhân để viết code và chạy test nhẹ; không tự tải hay xử lý lại dataset bằng tay nếu đã có trên Drive nhóm.
-- Không commit `data/raw/`, `data/processed/`, checkpoints/weights hay notebook còn output kết quả chạy.
+- Không commit `data/raw/`, `data/processed/`, checkpoints/weights hoặc secrets. Notebook được giữ execution outputs hợp lệ; kiểm tra secrets và kích thước trước khi bàn giao.
 
 ---
 
@@ -75,7 +79,7 @@ python -m pip install -r requirements-dev.txt
    - Output: raw logits `(B, 46)`, **không** thêm `Softmax` ở cuối `forward()`.
    - API bắt buộc trong `src/models/<ten_model>/model.py`: `build_model(num_classes: int = 46)`.
 4. **Hàm loss (`CrossEntropyLoss` ở bước khởi đầu):** mặc định cả 4 model dùng chung `CrossEntropyLoss` ([configs/base.yaml](../configs/base.yaml)). Nếu về sau từng model muốn chỉnh thêm (như `label_smoothing` hoặc `class_weights`) để cải thiện accuracy thì vẫn được, nhưng phải mở hỗ trợ tương ứng trong config/training, ghi rõ vào cấu hình riêng của model/experiment và báo cáo minh bạch sự khác biệt. *(Lưu ý: hiện `configs/models/*.yaml` chỉ cho phép 3 trường `name`, `variant`, `weights`, nên mọi run baseline giữ nguyên `CrossEntropyLoss` mặc định).*
-5. **Metric đánh giá cuối giống nhau trên tập test:** cả 4 model chấm điểm so sánh cuối bằng cùng công thức **Accuracy**, **Macro F1** và **Confusion Matrix** trên `test.csv` ([configs/base.yaml](../configs/base.yaml)). *(Lưu ý: bộ đánh giá chung `src/evaluation/*`, [evaluate.py](../scripts/evaluate.py), [compare_models.py](../scripts/compare_models.py) hiện vẫn là skeleton, do TV03 triển khai ở bước `EVAL-01..06`).*
+5. **Metric đánh giá cuối giống nhau trên tập test:** cả 4 model chấm điểm so sánh cuối bằng cùng công thức **Accuracy**, **Macro F1** và **Confusion Matrix** trên `test.csv` ([configs/base.yaml](../configs/base.yaml)). Bộ đánh giá chung `src/evaluation/*`, [evaluate.py](../scripts/evaluate.py), [compare_models.py](../scripts/compare_models.py) đã tích hợp qua PR #110. Chỉ final test một lần sau khi freeze bằng validation; khi so sánh, ưu tiên `--metrics` tường minh cho từng run chính thức để tránh lẫn validation/test.
 
 ---
 

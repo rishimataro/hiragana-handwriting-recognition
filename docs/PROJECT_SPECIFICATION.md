@@ -2,7 +2,7 @@
 
 ## Bài toán
 
-Hiragana Handwriting Recognition là supervised multiclass image classification cho 46 Hiragana cơ bản. Nhóm gồm bốn thành viên sử dụng PyTorch/Torchvision, VS Code, Google Colab GPU, GitHub và local/Google Drive. ETL Character Database là nguồn dự kiến; subset và quyền sử dụng chưa xác nhận.
+Hiragana Handwriting Recognition là supervised multiclass image classification cho 46 Hiragana cơ bản. Nhóm gồm bốn thành viên sử dụng PyTorch/Torchvision, VS Code, Google Colab GPU, GitHub và local/Google Drive. Nguồn PNG ETL7 được nhóm cung cấp; release `etl7-hiragana46-clean-v1` đã xác minh 46 lớp. Giới hạn provenance/điều kiện phân phối giữ tại [đặc tả dữ liệu](DATASET_SPECIFICATION.md).
 
 ## Mục tiêu học thuật
 
@@ -10,7 +10,7 @@ Huấn luyện tối thiểu hai mô hình để so sánh; kế hoạch nhóm l�
 
 Deliverable cuối gồm dữ liệu đã kiểm chứng và EDA, preprocessing/split chung, thực nghiệm epoch/learning rate/augmentation, checkpoint trong quá trình train, đánh giá và so sánh, save/load/inference ảnh mới, notebook Colab và báo cáo phân công rõ.
 
-## Phạm vi khởi tạo ban đầu
+## Phạm vi khởi tạo ban đầu (lịch sử 12/12/2026)
 
 Khởi tạo thư mục, cấu hình, placeholder Python, notebook hợp lệ, workflow nhóm, backlog và tài liệu bàn giao. Chưa triển khai parser, kiến trúc, training/evaluation/inference; không huấn luyện, tải toàn bộ dataset, phát triển web/backend, cài package toàn cục hoặc tự commit/push. Placeholder không được xem là tính năng hoàn thành.
 
@@ -24,6 +24,6 @@ Mặc định ảnh 64×64, 3 kênh, tensor BCHW, labels `torch.long` trong `0�
 
 Scaffold nghiệm thu bằng cấu trúc đầy đủ, syntax Python/YAML/notebook hợp lệ, đường dẫn tài liệu tồn tại, ignore dữ liệu/weights/secrets nhưng giữ metadata an toàn, và báo kết quả kiểm tra thực tế trong `HANDOFF.md`. Pipeline chỉ nghiệm thu ở các epic triển khai tiếp theo.
 
-## Các quyết định chưa chốt
+## Trạng thái hiện tại và giới hạn
 
-ETL subset/format/license, writer identity, đủ 46 lớp, mapping thứ tự lớp, dataset release; split theo writer 70/15/15; normalization mean/std 0.5 mỗi kênh; augmentation mức độ cụ thể; dependencies tương thích local/Colab; owner module chung; ngân sách epoch/GPU và protocol nhiều seed. Xem [dataset](DATASET_SPECIFICATION.md), [protocol](EXPERIMENT_PROTOCOL.md) và [backlog](BACKLOG.md).
+Ngày 15/12/2026: DATA-01..08, TRAIN-01..06, shared evaluation, MobileNetV3 và DenseNet đã triển khai; VGG architecture ở main chưa sync develop. ResNet/registry/inference chưa hoàn tất. Mapping Gojūon, release V1, split stratified 70/15/15 và normalization 0.5 đã chốt. Nguồn PNG thiếu writer identity; quyền phân phối/provenance nguồn vẫn phải được tôn trọng. Ngân sách GPU/protocol nhiều seed và nghiệm thu cuối theo từng issue, không mặc định đạt từ scaffold. Xem [dataset](DATASET_SPECIFICATION.md), [protocol](EXPERIMENT_PROTOCOL.md) và [backlog](BACKLOG.md).

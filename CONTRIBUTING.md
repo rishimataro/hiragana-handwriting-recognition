@@ -20,7 +20,7 @@ Commit theo `<type>: <task-id> <description>` với `feat`, `fix`, `refactor`, `
 
 PR task vào `develop`, tối thiểu một approval từ người khác author, CI đạt và thảo luận được giải quyết. Dùng `Refs #N`, không dựa vào auto-close issue khi merge vào develop. Squash feature PR; PR develop → main dùng merge commit sau kiểm thử mốc. Author không tự approve; người có quyền merge sau review theo quy trình nhóm.
 
-Hiện remote mới có `main`, chưa tạo develop hoặc bật protection. Đọc phần chuyển đổi/admin trong [GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md) trước khi chạy lệnh; tài liệu/CODEOWNERS local chưa tự áp dụng settings GitHub. Không tự commit/push hoặc sửa quyền khi chưa được giao hành động đó.
+Remote có `main` và `develop`; fetch và kiểm tra độ lệch trước khi tách nhánh. Trạng thái protection cần xác minh trên GitHub khi có nhiệm vụ cấu hình. Đọc phần chuyển đổi/admin trong [GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md) trước khi chạy lệnh; tài liệu/CODEOWNERS local chưa tự áp dụng settings GitHub. Không tự commit/push hoặc sửa quyền khi chưa được giao hành động đó.
 
 ## Bắt đầu nhanh
 

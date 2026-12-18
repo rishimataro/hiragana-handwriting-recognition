@@ -21,12 +21,12 @@ Modular Architecture và Separation of Concerns, đủ đơn giản cho nhóm b�
 | `src/data/release_validation.py` | `configs/{base,dataset}.yaml`, `data/manifests/*` | Đóng băng metadata Dataset V1, kiểm tra checksum/leakage/coverage và batch end-to-end |
 | `src/models/registry.py` | Tên model, số lớp | Chọn builder, không điều khiển training |
 | `src/models/mobilenetv3/*` | `num_classes=46` và ảnh BCHW `(B,3,64,64)` | MobileNetV3-Small tự cài từ đầu (`weights=None`), xuất raw logits `(B,46)` |
-| Các `models/{resnet18,vgg16,densenet121}/model.py` | `num_classes` và ảnh BCHW | Module xuất logits; hiện builder báo chưa triển khai |
+| Các `models/{resnet18,vgg16,densenet121}/model.py` | `num_classes` và ảnh BCHW | DenseNet đã triển khai; VGG architecture ở main PR #114 chưa sync develop; ResNet còn skeleton |
 | `src/training` | Model, loader, resolved config | Vòng lặp train/validate (`TRAIN-01`), optimizer/scheduler (`TRAIN-02`), checkpoint atomic & resume (`TRAIN-03/05`), early stopping (`TRAIN-04`) |
 | `src/evaluation` | Model/checkpoint, loader đánh giá | Metrics, confusion matrix, lỗi và benchmark |
 | `src/inference` | Ảnh mới, checkpoint, mapping, preprocessing | Nhãn dự đoán và score theo contract tương lai |
 | `src/utils` | Config, seed, device, logger, dữ liệu hiển thị | Merge/validate YAML không mutate (`config.py`), RNG policy (`seed.py`), CPU/CUDA (`device.py`), `history.csv`/metadata (`logger.py`) |
-| `scripts` | CLI và configuration | `prepare_dataset.py` (DATA-01..05) và `train.py` (`TRAIN-06`); `evaluate`/`compare_models`/`predict` còn scaffold |
+| `scripts` | CLI và configuration | `prepare_dataset.py` (DATA-01..05) và `train.py` (`TRAIN-06`); `evaluate`/`compare_models` đã triển khai qua PR #110; `predict` còn scaffold |
 | `notebooks` | Shared API và artifact thực | EDA, thuật toán, biểu đồ và báo cáo tái lập |
 
 Luồng phụ thuộc: scripts/notebooks → shared engines/data/model registry → utilities và configuration. Model không import training/evaluation hoặc model khác. Notebook không sao chép vòng lặp train hay tự chia dữ liệu. Checkpoint management tách khỏi kiến trúc model.
@@ -35,7 +35,7 @@ Luồng phụ thuộc: scripts/notebooks → shared engines/data/model registry 
 
 `num_classes=46`, image size `[64,64]`, input channels `3`, tensor `(B,C,H,W)`, labels `torch.long` trong `0–45`, seed `42`. Grayscale được nhân thành ba kênh để giữ input chung cho bốn kiến trúc. Kích thước có thể thay đổi qua base config; kiến trúc và so sánh phải được kiểm tra lại khi đổi.
 
-Một dataset version, label mapping, train/validation/test manifests dùng chung. `data/manifests/label_mapping.json` đã được xác minh và sinh ở DATA-02 (46 Hiragana cơ bản theo thứ tự Gojūon `0–45`); `pending-etl-subset` vẫn giữ tới khi hoàn tất split manifests và đóng băng dataset train ở DATA-05/08. Đề xuất split writer-level 70/15/15 và mean/std `[0.5,0.5,0.5]` chưa đóng băng. Xem [đặc tả dataset](DATASET_SPECIFICATION.md).
+Một dataset version, label mapping, train/validation/test manifests dùng chung. `data/manifests/label_mapping.json` đã được xác minh và sinh ở DATA-02 (46 Hiragana cơ bản theo thứ tự Gojūon `0–45`); dataset version là `etl7-hiragana46-clean-v1`, split stratified 70/15/15 đã đóng băng (11.270/2.415/2.415), mean/std `[0.5,0.5,0.5]` và bright_foreground đã xác nhận trong config. Nguồn PNG thiếu writer metadata nên không xác minh được writer-disjoint. Xem [đặc tả dataset](DATASET_SPECIFICATION.md).
 
 ## Model Contract
 
@@ -44,7 +44,7 @@ def build_model(num_classes: int = 46):
     """Trả model train from scratch khi được triển khai."""
 ```
 
-Input `(B,3,H,W)`, output logits `(B,num_classes)`; baseline 46 lớp. Không pretrained weights, Softmax trước CrossEntropyLoss, hard-code GPU/path hoặc training logic trong architecture. Registry chỉ chọn builder; blocks/layers riêng từng model không tạo phụ thuộc chéo. `mobilenetv3` đã triển khai `build_model` (`MNV-01`); `resnet18`, `vgg16`, `densenet121` hiện vẫn là skeleton với `NotImplementedError`.
+Input `(B,3,H,W)`, output logits `(B,num_classes)`; baseline 46 lớp. Không pretrained weights, Softmax trước CrossEntropyLoss, hard-code GPU/path hoặc training logic trong architecture. Registry chỉ chọn builder; blocks/layers riêng từng model không tạo phụ thuộc chéo. `mobilenetv3` đã triển khai `build_model` (`MNV-01`); `densenet121` đã triển khai; `vgg16` đã có trên main PR #114 nhưng chưa sync develop tính đến 15/12/2026; `resnet18` và registry vẫn skeleton.
 
 ## Cấu hình và lưu trữ
 
