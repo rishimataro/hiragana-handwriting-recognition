@@ -1,4 +1,4 @@
 model:
   name: vgg16
-  variant: vgg16
+  variant: vgg16_bn_compact
   weights: null

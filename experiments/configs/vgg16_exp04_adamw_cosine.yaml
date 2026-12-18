@@ -1,0 +1,8 @@
+# EXP-04 (Selected for VGG-16): AdamW + CosineAnnealingLR (lr=0.0003, wd=0.0005, aug=off)
+training:
+  learning_rate: 0.0003
+  optimizer:
+    name: adamw
+    weight_decay: 0.0005
+  scheduler:
+    name: cosine
