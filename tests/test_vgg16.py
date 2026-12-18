@@ -79,7 +79,7 @@ def test_vgg16_source_has_no_pretrained_or_softmax() -> None:
 
 
 @pytest.mark.skipif(not HAS_TORCH, reason="PyTorch is not installed in this environment")
-@pytest.mark.parametrize("batch_size", [1, 2, 8])
+@pytest.mark.parametrize("batch_size", [1, 4, 16])
 def test_vgg16_batch_sizes_and_gradients(batch_size: int) -> None:
     """Forward and backward with CrossEntropyLoss work across batch sizes without NaNs."""
     import torch
@@ -149,3 +149,29 @@ def test_vgg16_blocks_scratch_init_and_input_validation() -> None:
         model_a(torch.randn(2, 1, 64, 64))
     with pytest.raises(ValueError, match="spatial dimensions"):
         model_a(torch.randn(2, 3, 16, 16))
+
+
+@pytest.mark.skipif(not HAS_TORCH, reason="PyTorch is not installed in this environment")
+def test_vgg16_five_pooling_stages_and_classifier_features() -> None:
+    """Verify spatial downsampling 64->32->16->8->4->2 across 5 stages and 2048 classifier input."""
+    import torch
+
+    from src.models.vgg16 import build_model
+
+    model = build_model(num_classes=46, batch_norm=True)
+    x = torch.randn(2, 3, 64, 64)
+    expected_shapes = [
+        (2, 64, 32, 32),
+        (2, 128, 16, 16),
+        (2, 256, 8, 8),
+        (2, 512, 4, 4),
+        (2, 512, 2, 2),
+    ]
+    h = x
+    for stage, expected_shape in zip(model.features, expected_shapes):
+        h = stage(h)
+        assert h.shape == expected_shape
+
+    pooled = model.avgpool(h)
+    assert pooled.shape == (2, 512, 2, 2)
+    assert pooled.flatten(1).shape == (2, 2048)
