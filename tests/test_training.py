@@ -344,10 +344,16 @@ def test_optimizer_scheduler_validation_and_model_resolution() -> None:
     with pytest.raises(ValueError, match="Unsupported model"):
         resolve_model_builder("unknown_arch")
 
-    # Skeleton model (resnet18) resolves its build_model function which raises NotImplementedError
+    # Implemented model (resnet18) resolves its build_model function and returns an nn.Module
     resnet_builder = resolve_model_builder("resnet18")
-    with pytest.raises(NotImplementedError):
-        resnet_builder(num_classes=46)
+    if HAS_TORCH:
+        import torch
+
+        model = resnet_builder(num_classes=46)
+        assert isinstance(model, torch.nn.Module)
+    else:
+        with pytest.raises(RuntimeError, match="PyTorch"):
+            resnet_builder(num_classes=46)
 
 
 @pytest.mark.skipif(not HAS_TORCH, reason="PyTorch is not installed in this environment")
