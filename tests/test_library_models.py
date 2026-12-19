@@ -217,6 +217,29 @@ def test_mobilenetv3_small_custom_and_torchvision_parity() -> None:
         assert tuple(library.eval()(torch.randn(1, 3, 64, 64)).shape) == (1, 46)
 
 
+def test_resnet18_custom_and_torchvision_parity() -> None:
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("torchvision")
+    from src.evaluation.benchmark import count_model_parameters
+    from src.models.library_models import build_library_model
+    from src.models.resnet18 import build_model as build_custom_resnet18
+
+    custom = build_custom_resnet18(num_classes=46)
+    library = build_library_model("resnet18", num_classes=46, weights_mode="none")
+    assert (
+        count_model_parameters(custom)["total_parameters"]
+        == count_model_parameters(library)["total_parameters"]
+        == 11_200_110
+    )
+    custom_shapes = [tuple(p.shape) for p in custom.parameters()]
+    library_shapes = [tuple(p.shape) for p in library.parameters()]
+    assert custom_shapes == library_shapes
+    with torch.no_grad():
+        out = library.eval()(torch.randn(1, 3, 64, 64))
+        assert tuple(out.shape) == (1, 46)
+        assert bool(torch.isfinite(out).all().item())
+
+
 def test_exp04_override_disables_early_stopping_for_full_30_epoch_run() -> None:
     from src.utils.config import compose_config
 
