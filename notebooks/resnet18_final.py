@@ -1,0 +1,567 @@
+"""Small CPU-safe guards for TV01's Colab ResNet-18 training and final evaluation notebook.
+
+This module never trains or evaluates a model. The shared CLIs own training and
+evaluation/benchmarking. An existing final output directory, including an
+interrupted attempt, blocks another test evaluation run.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+RUN_ID = "resnet18_etl7-hiragana46-clean-v1_lr-0p0003-aug_s42_20261217-1852"
+MODEL_KEY = "resnet18"
+DATASET_VERSION = "etl7-hiragana46-clean-v1"
+SPLIT_DIGEST = "e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2"
+FROZEN_BEST_EPOCH = 18
+N_TEST_SAMPLES = 2415
+NUM_CLASSES = 46
+
+
+def file_sha256(path: str | Path) -> str:
+    """Hash an artifact without loading the whole checkpoint into memory."""
+    with Path(path).open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def find_matching_resnet18_run(
+    logs_root: Path,
+    *,
+    expected_lr: float,
+    expected_aug: bool,
+    expected_epochs: int = 30,
+    expected_seed: int = 42,
+    exclude_smoke: bool = True,
+    checkpoints_root: Path | None = None,
+) -> tuple[str, dict[str, Any] | None]:
+    """Inspect existing ResNet-18 runs and halt on duplicates or incomplete artifacts."""
+    logs_dir = Path(logs_root)
+    ckpt_dir = Path(checkpoints_root) if checkpoints_root is not None else logs_dir.parent / "checkpoints"
+
+    matches: list[tuple[str, dict[str, Any]]] = []
+    incomplete_runs: list[str] = []
+
+    if logs_dir.is_dir():
+        for run_dir in sorted(logs_dir.glob("resnet18_*")):
+            if not run_dir.is_dir():
+                continue
+            if exclude_smoke and "smoke-exp00" in run_dir.name:
+                continue
+            meta_p = run_dir / "run_metadata.json"
+            cfg_p = run_dir / "resolved_config.yaml"
+            hist_p = run_dir / "history.csv"
+            if not meta_p.is_file() or not cfg_p.is_file():
+                incomplete_runs.append(run_dir.name)
+                continue
+            meta = json.loads(meta_p.read_text(encoding="utf-8"))
+            cfg = yaml.safe_load(cfg_p.read_text(encoding="utf-8"))
+            same_cfg = (
+                meta.get("model_key") == MODEL_KEY
+                and int(cfg.get("seed", -1)) == expected_seed
+                and math.isclose(float(cfg["training"]["learning_rate"]), float(expected_lr), rel_tol=0.0, abs_tol=1e-12)
+                and bool(cfg["dataset"]["augmentation"]["enabled"]) is bool(expected_aug)
+                and int(cfg["training"]["epochs"]) == int(expected_epochs)
+            )
+            if not same_cfg:
+                continue
+            info: dict[str, Any] = {
+                "run_id": run_dir.name,
+                "status": meta.get("status"),
+                "meta": meta,
+                "hist": hist_p,
+            }
+            state = "completed" if meta.get("status") == "completed" else "interrupted"
+            matches.append((state, info))
+
+    if ckpt_dir.is_dir():
+        for run_ckpt_dir in sorted(ckpt_dir.glob("resnet18_*")):
+            if not run_ckpt_dir.is_dir():
+                continue
+            if exclude_smoke and "smoke-exp00" in run_ckpt_dir.name:
+                continue
+            corresponding_meta = logs_dir / run_ckpt_dir.name / "run_metadata.json"
+            if not corresponding_meta.is_file() and run_ckpt_dir.name not in incomplete_runs:
+                incomplete_runs.append(run_ckpt_dir.name)
+
+    if len(matches) > 1:
+        run_ids = [info["run_id"] for _, info in matches]
+        raise RuntimeError(
+            f"Multiple matching ResNet-18 runs found for the same config: {run_ids}. "
+            "Resolve duplicates before launching training."
+        )
+    if matches:
+        return matches[0]
+    if incomplete_runs:
+        return "incomplete", {"incomplete_runs": incomplete_runs}
+    return "not_found", None
+
+
+def should_run_resnet18_train(
+    paths: Mapping[str, Any],
+    *,
+    label: str,
+    run_flag: bool,
+    expected_lr: float,
+    expected_aug: bool,
+    expected_epochs: int = 30,
+    expected_seed: int = 42,
+    exclude_smoke: bool = True,
+) -> bool:
+    """Return True only when run_flag=True and no matching/incomplete run exists."""
+    logs_root = Path(paths["model_artifacts"]) / "logs"
+
+    if not run_flag:
+        if not exclude_smoke:
+            existing_smoke = sorted(logs_root.glob("resnet18_*smoke-exp00*"))
+            if existing_smoke:
+                smoke_dir = existing_smoke[-1]
+                print(f"Đã có {label}:", smoke_dir.name)
+                hist_p = smoke_dir / "history.csv"
+                if hist_p.is_file():
+                    print(hist_p.read_text(encoding="utf-8"))
+                return False
+        else:
+            state, info = find_matching_resnet18_run(
+                logs_root,
+                expected_lr=expected_lr,
+                expected_aug=expected_aug,
+                expected_epochs=expected_epochs,
+                expected_seed=expected_seed,
+                exclude_smoke=True,
+            )
+            if state == "completed" and info is not None:
+                print(f"{label} đã hoàn thành ({info['run_id']}) và được khóa chống chạy trùng.")
+                return False
+        print(f"{label} đang ở chế độ khóa (RUN=False).")
+        return False
+
+    state, info = find_matching_resnet18_run(
+        logs_root,
+        expected_lr=expected_lr,
+        expected_aug=expected_aug,
+        expected_epochs=expected_epochs,
+        expected_seed=expected_seed,
+        exclude_smoke=exclude_smoke,
+    )
+    if state == "completed" and info is not None:
+        print(f"-> {label} đã hoàn thành:", info["run_id"])
+        return False
+    if state == "interrupted" and info is not None:
+        last_ckpt = Path(paths["model_artifacts"]) / "checkpoints" / str(info["run_id"]) / "last.pt"
+        print(f"-> {label} bị gián đoạn; hãy resume từ: {last_ckpt}")
+        return False
+    if state == "incomplete" and info is not None:
+        raise RuntimeError(
+            f"Phát hiện thư mục run/checkpoint thiếu metadata: {info['incomplete_runs']}"
+        )
+    return True
+
+
+def reserve_final_run(output_dir: str | Path, frozen_plan: Mapping[str, Any]) -> Path:
+    """Persist the pre-test plan; refuse to overwrite even an interrupted attempt."""
+    target = Path(output_dir)
+    serialized = json.dumps(dict(frozen_plan), indent=2, ensure_ascii=False, allow_nan=False)
+    try:
+        target.mkdir(parents=True, exist_ok=False)
+    except FileExistsError as exc:
+        raise FileExistsError(
+            f"Refusing another test evaluation: existing output directory {target}. "
+            "Read its artifacts; if incomplete, investigate the original attempt before any retry."
+        ) from exc
+    (target / "frozen_run.json").write_text(serialized + "\n", encoding="utf-8")
+    return target
+
+
+def _expect(payload: Mapping[str, Any], expected: Mapping[str, Any], name: str) -> None:
+    for field, value in expected.items():
+        if payload.get(field) != value:
+            raise ValueError(f"{name}: {field}={payload.get(field)!r}, expected {value!r}")
+
+
+def verify_frozen_checkpoint(output_dir: str | Path, checkpoint_path: str | Path) -> None:
+    """Prevent a later handoff from attaching replaced weights to earlier test metrics."""
+    receipt = json.loads((Path(output_dir) / "frozen_run.json").read_text(encoding="utf-8"))
+    if str(checkpoint_path) != receipt.get("checkpoint_path"):
+        raise ValueError("checkpoint_path differs from the frozen receipt")
+    if file_sha256(checkpoint_path) != receipt.get("checkpoint_sha256"):
+        raise ValueError("checkpoint_sha256 differs from the pre-test frozen receipt")
+
+
+def read_final_results(output_dir: str | Path) -> dict[str, Any]:
+    """Read saved results only; verify the frozen run, 46-class total and T4 protocol."""
+    root = Path(output_dir)
+    payloads = {
+        name: json.loads((root / f"{name}.json").read_text(encoding="utf-8"))
+        for name in ("metrics", "confusion_matrix", "benchmark")
+    }
+    identity = {"model_key": MODEL_KEY, "run_id": RUN_ID}
+    receipt = json.loads((root / "frozen_run.json").read_text(encoding="utf-8"))
+    _expect(
+        receipt,
+        {
+            "run_id": RUN_ID,
+            "dataset_version": DATASET_VERSION,
+            "seed": 42,
+            "split_digest_sha256": SPLIT_DIGEST,
+            "checkpoint_epoch": FROZEN_BEST_EPOCH,
+        },
+        "frozen_run",
+    )
+    metrics = payloads["metrics"]
+    _expect(metrics, {"checkpoint_path": receipt["checkpoint_path"]}, "metrics")
+    _expect(
+        metrics,
+        {
+            **identity,
+            "schema_version": 1,
+            "unit": "ratio_0_1",
+            "split": "test",
+            "run_stage": "final",
+            "dataset_version": DATASET_VERSION,
+            "split_digest_sha256": SPLIT_DIGEST,
+            "seed": 42,
+            "checkpoint_epoch": FROZEN_BEST_EPOCH,
+            "num_classes": NUM_CLASSES,
+            "n_samples": N_TEST_SAMPLES,
+        },
+        "metrics",
+    )
+    for key in ("accuracy", "macro_precision", "macro_recall", "macro_f1"):
+        value = metrics.get("metrics", {}).get(key)
+        if not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 1:
+            raise ValueError(f"metrics: {key} must be a finite fraction")
+    _validate_matrix(payloads["confusion_matrix"], metrics, identity)
+    benchmark = payloads["benchmark"]
+    _expect(benchmark, identity, "benchmark")
+    _expect(
+        benchmark.get("protocol", {}),
+        {
+            "batch_size": 32,
+            "input_shape": [32, 3, 64, 64],
+            "dtype": "float32",
+            "warmup_runs": 10,
+            "timed_runs": 50,
+        },
+        "benchmark protocol",
+    )
+    if "T4" not in str(benchmark.get("device", {}).get("gpu_name")):
+        raise ValueError("benchmark: expected a Colab T4 GPU")
+    return payloads
+
+
+def _validate_matrix(
+    payload: Mapping[str, Any], metrics: Mapping[str, Any], identity: Mapping[str, Any]
+) -> None:
+    _expect(
+        payload,
+        {
+            **identity,
+            "split": "test",
+            "num_classes": NUM_CLASSES,
+            "n_samples": N_TEST_SAMPLES,
+        },
+        "confusion_matrix",
+    )
+    matrix = payload.get("matrix", [])
+    if len(matrix) != NUM_CLASSES or any(len(row) != NUM_CLASSES for row in matrix):
+        raise ValueError("confusion_matrix: expected shape 46x46")
+    if any(type(value) is not int or value < 0 for row in matrix for value in row):
+        raise ValueError("confusion_matrix: counts must be nonnegative integers")
+    correct = sum(matrix[i][i] for i in range(NUM_CLASSES))
+    if sum(map(sum, matrix)) != N_TEST_SAMPLES:
+        raise ValueError("confusion_matrix: total must equal 2415")
+    if metrics.get("n_correct") != correct or metrics.get("n_errors") != N_TEST_SAMPLES - correct:
+        raise ValueError("confusion_matrix: diagonal does not match metrics counts")
+    if not math.isclose(metrics["metrics"]["accuracy"], correct / N_TEST_SAMPLES, abs_tol=1e-9):
+        raise ValueError("confusion_matrix: diagonal does not match accuracy")
+
+
+def export_resnet18_handoff(
+    bundle_path: str | Path,
+    *,
+    checkpoint_path: str | Path,
+    logs_dir: str | Path,
+    final_output_dir: str | Path,
+    mapping_path: str | Path,
+    reload_check_summary: Mapping[str, Any],
+    source_commit: str | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """Idempotently write or verify the RES-07 handoff bundle without copying weights."""
+    target = Path(bundle_path)
+    logs = Path(logs_dir)
+    final_dir = Path(final_output_dir)
+    references = {
+        "checkpoint": Path(checkpoint_path),
+        "history": logs / "history.csv",
+        "resolved_config": logs / "resolved_config.yaml",
+        "run_metadata": logs / "run_metadata.json",
+        "mapping": Path(mapping_path),
+        "frozen_run": final_dir / "frozen_run.json",
+        "metrics": final_dir / "metrics.json",
+        "benchmark": final_dir / "benchmark.json",
+    }
+    missing = [f"{name}:{path}" for name, path in references.items() if not path.is_file()]
+    if missing:
+        raise FileNotFoundError(f"Missing required handoff artifacts: {missing}")
+
+    computed_artifacts = {
+        name: {"path": str(path), "sha256": file_sha256(path)}
+        for name, path in references.items()
+    }
+
+    if target.exists():
+        existing = json.loads(target.read_text(encoding="utf-8"))
+        if existing.get("run_id") != RUN_ID:
+            raise ValueError(
+                f"Existing handoff bundle run_id={existing.get('run_id')!r} != {RUN_ID!r}"
+            )
+        existing_artifacts = existing.get("artifacts", {})
+        for name, current_entry in computed_artifacts.items():
+            recorded_sha = existing_artifacts.get(name, {}).get("sha256")
+            if recorded_sha != current_entry["sha256"]:
+                raise ValueError(
+                    f"Handoff checksum mismatch for {name}: recorded={recorded_sha!r}, "
+                    f"actual={current_entry['sha256']!r}"
+                )
+        return "reused", existing
+
+    bundle: dict[str, Any] = {
+        "model_key": MODEL_KEY,
+        "run_id": RUN_ID,
+        "dataset_version": DATASET_VERSION,
+        "split_digest_sha256": SPLIT_DIGEST,
+        "checkpoint_epoch": FROZEN_BEST_EPOCH,
+        "checkpoint_source_commit": source_commit,
+        "reload_command": (
+            "load_checkpoint(ckpt, trusted=True, expected_model_key='resnet18', "
+            f"expected_run_id={RUN_ID!r}) -> build_model(num_classes=46).eval()"
+        ),
+        "reload_check": dict(reload_check_summary),
+        "evaluation_dir": str(final_dir),
+        "artifacts": computed_artifacts,
+    }
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(bundle, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return "created", bundle
+
+
+def verify_resnet18_reload_and_train_inference(
+    *,
+    checkpoint_path: str | Path,
+    mapping_path: str | Path,
+    train_manifest_path: str | Path,
+    clean_dir: str | Path,
+    expected_epoch: int = FROZEN_BEST_EPOCH,
+) -> dict[str, Any]:
+    """Reload frozen ResNet-18 checkpoint in eval mode and verify 1 train-split forward pass."""
+    import importlib
+
+    torch = importlib.import_module("torch")
+    from src.data.dataset import DatasetConfig, HiraganaManifestDataset
+    from src.data.label_mapping import load_label_mapping
+    from src.models.resnet18 import build_model
+    from src.training.checkpoint import load_checkpoint, restore_checkpoint_into
+
+    payload = load_checkpoint(
+        checkpoint_path,
+        trusted=True,
+        expected_model_key=MODEL_KEY,
+        expected_run_id=RUN_ID,
+        expected_dataset_version=DATASET_VERSION,
+        expected_seed=42,
+        expected_split_digest=SPLIT_DIGEST,
+        expected_mapping_ref="data/manifests/label_mapping.json",
+    )
+    if payload["epoch"] != expected_epoch or payload["split_digest_sha256"] != SPLIT_DIGEST:
+        raise ValueError("Reload checkpoint does not match frozen RES-06 run.")
+
+    reloaded = build_model(num_classes=NUM_CLASSES).eval()
+    restore_checkpoint_into(payload, model=reloaded)
+
+    mapping = load_label_mapping(mapping_path)
+    if mapping.num_classes != NUM_CLASSES:
+        raise ValueError(f"Expected {NUM_CLASSES} classes, got {mapping.num_classes}")
+
+    train_data = HiraganaManifestDataset(
+        train_manifest_path,
+        clean_dir,
+        split="train",
+        config=DatasetConfig(split="train", as_torch=True),
+        label_mapping=mapping,
+    )
+    image, true_label = train_data[0]
+    with torch.inference_mode():
+        logits = reloaded(image.unsqueeze(0))
+    if logits.shape != (1, NUM_CLASSES) or not torch.isfinite(logits).all():
+        raise ValueError(f"Reload forward failed contract: shape={tuple(logits.shape)}")
+
+    pred_idx = int(logits.argmax(dim=1).item())
+    true_idx = int(true_label)
+    return {
+        "model_key": MODEL_KEY,
+        "checkpoint_epoch": int(payload["epoch"]),
+        "source_commit": payload.get("source_commit"),
+        "num_classes": mapping.num_classes,
+        "output_shape": list(logits.shape),
+        "logits_finite": True,
+        "split_used": "train",
+        "sample_index": 0,
+        "true_label": true_idx,
+        "true_character": mapping.index_to_character(true_idx),
+        "predicted_label": pred_idx,
+        "predicted_character": mapping.index_to_character(pred_idx),
+        "predicted_romaji": mapping.classes[pred_idx].romaji,
+    }
+
+
+def find_japanese_font_path(explicit_path: str | Path | None = None) -> Path | None:
+    """Locate an installed CJK/Japanese font file for Hiragana glyph rendering."""
+    if explicit_path is not None:
+        candidate = Path(explicit_path)
+        return candidate if candidate.is_file() else None
+    candidates = (
+        Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
+        Path("/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc"),
+        Path("/usr/share/fonts/opentype/noto/NotoSansJP-Regular.otf"),
+        Path("/usr/share/fonts/truetype/fonts-japanese-gothic.ttf"),
+        Path("/usr/share/fonts/truetype/ipaexg/ipaexg.ttf"),
+        Path("C:/Windows/Fonts/meiryo.ttc"),
+        Path("C:/Windows/Fonts/msgothic.ttc"),
+        Path("C:/Windows/Fonts/YuGothR.ttc"),
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _fit_text_to_width(draw: Any, text: str, font: Any, max_width: int) -> str:
+    """Truncate text with ellipsis so it fits inside a gallery cell width."""
+    if draw.textlength(text, font=font) <= max_width:
+        return text
+    ellipsis = "..."
+    trimmed = text
+    while trimmed and draw.textlength(trimmed + ellipsis, font=font) > max_width:
+        trimmed = trimmed[:-1]
+    return (trimmed + ellipsis) if trimmed else ellipsis
+
+
+def render_hiragana_figures_from_saved(
+    final_output_dir: str | Path,
+    *,
+    data_root: str | Path,
+    label_mapping_path: str | Path,
+    font_path: str | Path | None = None,
+    refresh_error_gallery: bool = False,
+) -> dict[str, Path]:
+    """Re-render presentation figures with Japanese font from saved JSON/CSV only."""
+    import csv
+    import importlib
+    import math as _math
+
+    final_dir = Path(final_output_dir)
+    cm_out = final_dir / "confusion_matrix_hiragana.png"
+    gallery_out = final_dir / "error_gallery_hiragana.png"
+    if cm_out.is_file() and gallery_out.is_file() and not refresh_error_gallery:
+        return {"confusion_matrix": cm_out, "error_gallery": gallery_out}
+
+    resolved_font = find_japanese_font_path(font_path)
+    if resolved_font is None:
+        raise FileNotFoundError(
+            "No CJK/Japanese font found. Install fonts-noto-cjk on Colab or pass font_path."
+        )
+
+    from src.data.label_mapping import load_label_mapping
+    from src.evaluation.confusion_matrix import plot_confusion_matrix
+    from src.evaluation.error_analysis import _resolve_error_image_path
+
+    mapping = load_label_mapping(label_mapping_path)
+
+    if not cm_out.is_file():
+        cm_payload = json.loads((final_dir / "confusion_matrix.json").read_text(encoding="utf-8"))
+        matplotlib = importlib.import_module("matplotlib")
+        matplotlib.use("Agg", force=True)
+        font_manager = importlib.import_module("matplotlib.font_manager")
+        plt = importlib.import_module("matplotlib.pyplot")
+        font_manager.fontManager.addfont(str(resolved_font))
+        font_name = font_manager.FontProperties(fname=str(resolved_font)).get_name()
+        plt.rcParams["font.sans-serif"] = [font_name, "DejaVu Sans"]
+        plot_confusion_matrix(
+            cm_payload["matrix"],
+            cm_out,
+            label_mapping=mapping,
+            title="ResNet-18 (EXP-03) — 46-Class Hiragana Confusion Matrix",
+        )
+
+    if not gallery_out.is_file() or refresh_error_gallery:
+        pil_image = importlib.import_module("PIL.Image")
+        pil_draw = importlib.import_module("PIL.ImageDraw")
+        pil_font = importlib.import_module("PIL.ImageFont")
+        pil_ops = importlib.import_module("PIL.ImageOps")
+
+        with (final_dir / "misclassified_samples.csv").open(
+            encoding="utf-8", newline=""
+        ) as handle:
+            errors = list(csv.DictReader(handle))
+
+        title_font = pil_font.truetype(str(resolved_font), size=15)
+        body_font = pil_font.truetype(str(resolved_font), size=12)
+        small_font = pil_font.truetype(str(resolved_font), size=10)
+
+        root = Path(data_root)
+        selected = errors[:24]
+        cols = min(6, max(1, len(selected)))
+        rows = max(1, _math.ceil(len(selected) / cols))
+        thumb_size, header_h, pad, caption_h = 96, 38, 12, 62
+        cell_w, cell_h = 156, thumb_size + caption_h + 10
+        text_max_w = cell_w - 16
+        width = pad + cols * (cell_w + pad)
+        height = header_h + pad + rows * (cell_h + pad)
+
+        canvas = pil_image.new("RGB", (width, height), color=(248, 249, 250))
+        draw = pil_draw.Draw(canvas)
+        draw.text(
+            (pad, 10),
+            f"ResNet-18 Misclassified Samples ({len(selected)}/{len(errors)}) — display-only softmax",
+            fill=(20, 20, 20),
+            font=title_font,
+        )
+
+        for i, item in enumerate(selected):
+            r, c = i // cols, i % cols
+            x0 = pad + c * (cell_w + pad)
+            y0 = header_h + pad + r * (cell_h + pad)
+            draw.rectangle(
+                [x0, y0, x0 + cell_w - 1, y0 + cell_h - 1],
+                fill=(255, 255, 255),
+                outline=(210, 215, 220),
+            )
+            img_path = _resolve_error_image_path(item, data_root=root)
+            img_x = x0 + (cell_w - thumb_size) // 2
+            img_y = y0 + 6
+            if img_path is not None:
+                with pil_image.open(img_path) as raw_img:
+                    thumb = pil_ops.fit(raw_img.convert("RGB"), (thumb_size, thumb_size))
+                    canvas.paste(thumb, (img_x, img_y))
+            t_lbl = f"{item.get('true_character', '')}({item.get('true_romaji', '')})"
+            p_lbl = f"{item.get('pred_character', '')}({item.get('pred_romaji', '')})"
+            conf_val = item.get("pred_confidence")
+            conf_str = f"p={float(conf_val):.3f}" if conf_val else "p=N/A"
+            line1 = _fit_text_to_width(draw, f"T:{t_lbl} P:{p_lbl}", body_font, text_max_w)
+            line2 = _fit_text_to_width(draw, conf_str, small_font, text_max_w)
+            line3 = _fit_text_to_width(draw, str(item.get("sample_id", "")), small_font, text_max_w)
+            draw.text((x0 + 8, img_y + thumb_size + 4), line1, fill=(30, 30, 30), font=body_font)
+            draw.text((x0 + 8, img_y + thumb_size + 24), line2, fill=(70, 75, 80), font=small_font)
+            draw.text((x0 + 8, img_y + thumb_size + 39), line3, fill=(100, 105, 110), font=small_font)
+
+        gallery_out.parent.mkdir(parents=True, exist_ok=True)
+        canvas.save(gallery_out)
+
+    return {"confusion_matrix": cm_out, "error_gallery": gallery_out}

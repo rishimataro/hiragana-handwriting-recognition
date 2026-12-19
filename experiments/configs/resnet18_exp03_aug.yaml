@@ -1,0 +1,15 @@
+# RES-05 EXP-03: Augmentation study với learning rate 0.0003 đã chốt từ EXP-02
+# (EXP-02 val_loss=0.025887 < EXP-01 val_loss=0.044664).
+experiment:
+  name: exp03_aug
+  variant: lr-0p0003-aug
+  description: "RES-05 augmentation study: train-only label-preserving aug enabled with lr=0.0003 selected from EXP-02."
+training:
+  epochs: 30
+  learning_rate: 0.0003
+  optimizer:
+    name: adam
+    weight_decay: 0.0
+dataset:
+  augmentation:
+    enabled: true

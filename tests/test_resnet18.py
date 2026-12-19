@@ -27,6 +27,30 @@ def test_resnet18_config_composes() -> None:
     assert resolved["data_contract"]["image_size"] == [64, 64]
     assert resolved["data_contract"]["input_channels"] == 3
 
+    exp02 = compose_config(
+        base_config_path="configs/base.yaml",
+        dataset_config_path="configs/dataset.yaml",
+        model_config_path="configs/models/resnet18.yaml",
+        experiment_config_path="experiments/configs/resnet18_exp02_lr0003.yaml",
+        require_model=True,
+    )
+    assert exp02["seed"] == 42
+    assert exp02["training"]["epochs"] == 30
+    assert exp02["training"]["learning_rate"] == pytest.approx(0.0003)
+    assert exp02["training"]["optimizer"]["name"] == "adam"
+    assert exp02["dataset"]["augmentation"]["enabled"] is False
+
+    exp03 = compose_config(
+        base_config_path="configs/base.yaml",
+        dataset_config_path="configs/dataset.yaml",
+        model_config_path="configs/models/resnet18.yaml",
+        experiment_config_path="experiments/configs/resnet18_exp03_aug.yaml",
+        require_model=True,
+    )
+    assert exp03["seed"] == 42
+    assert exp03["training"]["epochs"] == 30
+    assert exp03["dataset"]["augmentation"]["enabled"] is True
+
 
 def test_resnet18_architecture_spec_and_validation() -> None:
     """Pure-Python stage spec matches ResNet-18 [2, 2, 2, 2] and validates inputs."""
@@ -287,3 +311,342 @@ def test_resnet18_reproducibility_optimizer_step_and_roundtrip(tmp_path: Path) -
     with torch.no_grad():
         actual_out = reloaded(eval_x)
     torch.testing.assert_close(actual_out, expected_out)
+
+
+def test_resnet18_exp03_config_finalized() -> None:
+    """Verify EXP-03 augmentation config is finalized with lr=0.0003 selected from EXP-02."""
+    import yaml
+
+    exp03_path = Path("experiments/configs/resnet18_exp03_aug.yaml")
+    raw = exp03_path.read_text(encoding="utf-8")
+    assert "PENDING_EXP02_SELECTION" not in raw
+    cfg = yaml.safe_load(raw)
+    assert cfg["experiment"]["name"] == "exp03_aug"
+    assert cfg["experiment"]["variant"] == "lr-0p0003-aug"
+    assert cfg["training"]["epochs"] == 30
+    assert cfg["training"]["learning_rate"] == pytest.approx(0.0003)
+    assert cfg["dataset"]["augmentation"]["enabled"] is True
+
+
+def test_resnet18_run_guard_and_final_eval_guards(tmp_path: Path) -> None:
+    """Verify duplicate-run guards and RES-06 preflight/read-results validation on synthetic fixtures."""
+    import json
+
+    import yaml
+
+    from notebooks.resnet18_final import (
+        DATASET_VERSION,
+        FROZEN_BEST_EPOCH,
+        N_TEST_SAMPLES,
+        NUM_CLASSES,
+        RUN_ID,
+        SPLIT_DIGEST,
+        file_sha256,
+        find_matching_resnet18_run,
+        read_final_results,
+        reserve_final_run,
+        verify_frozen_checkpoint,
+    )
+
+    logs_root = tmp_path / "logs"
+    ckpts_root = tmp_path / "checkpoints"
+    state, info = find_matching_resnet18_run(
+        logs_root, expected_lr=0.0003, expected_aug=True, checkpoints_root=ckpts_root
+    )
+    assert state == "not_found" and info is None
+
+    # Checkpoint-only directory without metadata must halt as incomplete
+    orphan_ckpt = ckpts_root / "resnet18_orphan_run"
+    orphan_ckpt.mkdir(parents=True)
+    state, info = find_matching_resnet18_run(
+        logs_root, expected_lr=0.0003, expected_aug=True, checkpoints_root=ckpts_root
+    )
+    assert state == "incomplete" and info is not None
+    assert "resnet18_orphan_run" in info["incomplete_runs"]
+    orphan_ckpt.rmdir()
+
+    # Completed run match
+    run1 = logs_root / RUN_ID
+    run1.mkdir(parents=True)
+    (run1 / "run_metadata.json").write_text(
+        json.dumps({"model_key": "resnet18", "status": "completed"}), encoding="utf-8"
+    )
+    (run1 / "resolved_config.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "seed": 42,
+                "training": {"learning_rate": 0.0003, "epochs": 30},
+                "dataset": {"augmentation": {"enabled": True}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    state, info = find_matching_resnet18_run(
+        logs_root, expected_lr=0.0003, expected_aug=True, checkpoints_root=ckpts_root
+    )
+    assert state == "completed" and info is not None and info["run_id"] == RUN_ID
+
+    # Duplicate matching runs must raise
+    run2 = logs_root / f"{RUN_ID}_dup"
+    run2.mkdir(parents=True)
+    (run2 / "run_metadata.json").write_text((run1 / "run_metadata.json").read_text(), encoding="utf-8")
+    (run2 / "resolved_config.yaml").write_text((run1 / "resolved_config.yaml").read_text(), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Multiple matching"):
+        find_matching_resnet18_run(
+            logs_root, expected_lr=0.0003, expected_aug=True, checkpoints_root=ckpts_root
+        )
+
+    # Reserve final output directory once and verify checkpoint SHA256
+    fake_ckpt = tmp_path / "best.pt"
+    fake_ckpt.write_bytes(b"synthetic-checkpoint-bytes")
+    out_dir = tmp_path / "resnet18_final_test"
+    frozen_plan = {
+        "run_id": RUN_ID,
+        "checkpoint_path": str(fake_ckpt),
+        "checkpoint_sha256": file_sha256(fake_ckpt),
+        "checkpoint_epoch": FROZEN_BEST_EPOCH,
+        "dataset_version": DATASET_VERSION,
+        "split_digest_sha256": SPLIT_DIGEST,
+        "seed": 42,
+    }
+    reserve_final_run(out_dir, frozen_plan)
+    verify_frozen_checkpoint(out_dir, fake_ckpt)
+    with pytest.raises(FileExistsError, match="Refusing another test evaluation"):
+        reserve_final_run(out_dir, frozen_plan)
+
+    fake_ckpt.write_bytes(b"tampered-checkpoint-bytes")
+    with pytest.raises(ValueError, match="checkpoint_sha256"):
+        verify_frozen_checkpoint(out_dir, fake_ckpt)
+
+    # Read and validate synthetic final results
+    matrix = [[0] * NUM_CLASSES for _ in range(NUM_CLASSES)]
+    per_class = N_TEST_SAMPLES // NUM_CLASSES
+    remainder = N_TEST_SAMPLES % NUM_CLASSES
+    for idx in range(NUM_CLASSES):
+        matrix[idx][idx] = per_class + (1 if idx < remainder else 0)
+    (out_dir / "metrics.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "unit": "ratio_0_1",
+                "model_key": "resnet18",
+                "run_id": RUN_ID,
+                "checkpoint_path": str(fake_ckpt),
+                "split": "test",
+                "run_stage": "final",
+                "dataset_version": DATASET_VERSION,
+                "split_digest_sha256": SPLIT_DIGEST,
+                "seed": 42,
+                "checkpoint_epoch": FROZEN_BEST_EPOCH,
+                "num_classes": NUM_CLASSES,
+                "n_samples": N_TEST_SAMPLES,
+                "n_correct": N_TEST_SAMPLES,
+                "n_errors": 0,
+                "metrics": {
+                    "accuracy": 1.0,
+                    "macro_precision": 1.0,
+                    "macro_recall": 1.0,
+                    "macro_f1": 1.0,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    (out_dir / "confusion_matrix.json").write_text(
+        json.dumps(
+            {
+                "model_key": "resnet18",
+                "run_id": RUN_ID,
+                "split": "test",
+                "num_classes": NUM_CLASSES,
+                "n_samples": N_TEST_SAMPLES,
+                "matrix": matrix,
+            }
+        ),
+        encoding="utf-8",
+    )
+    (out_dir / "benchmark.json").write_text(
+        json.dumps(
+            {
+                "model_key": "resnet18",
+                "run_id": RUN_ID,
+                "device": {"gpu_name": "Tesla T4"},
+                "protocol": {
+                    "batch_size": 32,
+                    "input_shape": [32, 3, 64, 64],
+                    "dtype": "float32",
+                    "warmup_runs": 10,
+                    "timed_runs": 50,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    parsed = read_final_results(out_dir)
+    assert parsed["metrics"]["n_samples"] == N_TEST_SAMPLES
+    assert parsed["benchmark"]["device"]["gpu_name"] == "Tesla T4"
+
+
+def test_resnet18_handoff_idempotency_and_notebook_run_all_guards(tmp_path: Path) -> None:
+    """Verify idempotent RES-07 handoff bundle, figure reuse, and locked notebook Run-All flags."""
+    import json
+
+    from notebooks.resnet18_final import (
+        export_resnet18_handoff,
+        render_hiragana_figures_from_saved,
+    )
+
+    ckpt = tmp_path / "best.pt"
+    ckpt.write_bytes(b"frozen-weights")
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+    for fname, content in (
+        ("history.csv", "epoch,val_loss\n18,0.019498\n"),
+        ("resolved_config.yaml", "seed: 42\n"),
+        ("run_metadata.json", '{"status": "completed"}\n'),
+    ):
+        (logs_dir / fname).write_text(content, encoding="utf-8")
+    mapping_file = tmp_path / "label_mapping.json"
+    mapping_file.write_text('{"num_classes": 46}\n', encoding="utf-8")
+    final_dir = tmp_path / "resnet18_final_test"
+    final_dir.mkdir()
+    for fname in ("frozen_run.json", "metrics.json", "benchmark.json"):
+        (final_dir / fname).write_text("{}\n", encoding="utf-8")
+
+    bundle_path = final_dir / "handoff_bundle.json"
+    status1, bundle1 = export_resnet18_handoff(
+        bundle_path,
+        checkpoint_path=ckpt,
+        logs_dir=logs_dir,
+        final_output_dir=final_dir,
+        mapping_path=mapping_file,
+        reload_check_summary={"output_shape": [1, 46], "logits_finite": True},
+        source_commit="80b2498",
+    )
+    assert status1 == "created"
+    assert set(bundle1["artifacts"]) == {
+        "checkpoint",
+        "history",
+        "resolved_config",
+        "run_metadata",
+        "mapping",
+        "frozen_run",
+        "metrics",
+        "benchmark",
+    }
+
+    status2, bundle2 = export_resnet18_handoff(
+        bundle_path,
+        checkpoint_path=ckpt,
+        logs_dir=logs_dir,
+        final_output_dir=final_dir,
+        mapping_path=mapping_file,
+        reload_check_summary={"output_shape": [1, 46], "logits_finite": True},
+        source_commit="80b2498",
+    )
+    assert status2 == "reused"
+    assert bundle2 == bundle1
+
+    ckpt.write_bytes(b"corrupted-weights")
+    with pytest.raises(ValueError, match="Handoff checksum mismatch"):
+        export_resnet18_handoff(
+            bundle_path,
+            checkpoint_path=ckpt,
+            logs_dir=logs_dir,
+            final_output_dir=final_dir,
+            mapping_path=mapping_file,
+            reload_check_summary={"output_shape": [1, 46], "logits_finite": True},
+        )
+
+    # Pre-existing presentation figures must be reused without overwriting
+    cm_fig = final_dir / "confusion_matrix_hiragana.png"
+    gal_fig = final_dir / "error_gallery_hiragana.png"
+    cm_fig.write_bytes(b"cm-png")
+    gal_fig.write_bytes(b"gal-png")
+    reused = render_hiragana_figures_from_saved(
+        final_dir, data_root=tmp_path, label_mapping_path=mapping_file
+    )
+    assert reused == {"confusion_matrix": cm_fig, "error_gallery": gal_fig}
+    assert cm_fig.read_bytes() == b"cm-png"
+
+    # Notebook Run-All safety: all RUN_* / REFRESH_* flags must default to False
+    nb = json.loads(Path("notebooks/models/03_resnet18.ipynb").read_text(encoding="utf-8"))
+    sources = {c.get("id"): "".join(c.get("source", [])) for c in nb["cells"]}
+    for cell_id, flag in (
+        ("res-verify-env-source", "RUN_PERSISTENCE_PROBE = False"),
+        ("res02-profile", "RUN_GPU_PROFILING = False"),
+        ("res-exp00-train", "RUN_EXP00 = False"),
+        ("res-exp01-baseline", "RUN_EXP01 = False"),
+        ("res-exp02-lr0003", "RUN_EXP02 = False"),
+        ("res-exp03-aug", "RUN_EXP03 = False"),
+        ("res06-run-once", "RUN_FINAL_TEST_ONCE = False"),
+        ("res06-hiragana-figures", "REFRESH_ERROR_GALLERY = False"),
+    ):
+        assert flag in sources[cell_id], f"Missing Run-All guard {flag!r} in {cell_id}"
+    assert "20261217-1844" not in Path("notebooks/models/03_resnet18.ipynb").read_text(encoding="utf-8")
+    assert "20261217-1842" in sources["res-exp02-lr0003"]
+    for cid in ("res-exp00-train", "res-exp01-baseline", "res-exp02-lr0003", "res-exp03-aug"):
+        assert "    !python -u -m scripts.train \\" in sources[cid], f"Missing direct !python CLI in {cid}"
+
+
+def test_resnet18_should_run_train_guard(tmp_path: Path) -> None:
+    """Verify should_run_resnet18_train blocks duplicates and allows only clean new runs."""
+    import json
+
+    import yaml
+
+    from notebooks.resnet18_final import should_run_resnet18_train
+
+    paths = {"clean_dir": tmp_path / "clean", "model_artifacts": tmp_path / "artifacts"}
+    logs_root = paths["model_artifacts"] / "logs"
+
+    # Locked mode returns False
+    assert (
+        should_run_resnet18_train(
+            paths,
+            label="EXP-02",
+            run_flag=False,
+            expected_lr=0.0003,
+            expected_aug=False,
+        )
+        is False
+    )
+
+    # Active mode with no prior run returns True
+    assert (
+        should_run_resnet18_train(
+            paths,
+            label="EXP-02",
+            run_flag=True,
+            expected_lr=0.0003,
+            expected_aug=False,
+        )
+        is True
+    )
+
+    # Completed run blocks second launch even when run_flag=True
+    run_dir = logs_root / "resnet18_etl7-hiragana46-clean-v1_lr-0p0003_s42_20261217-1842"
+    run_dir.mkdir(parents=True)
+    (run_dir / "run_metadata.json").write_text(
+        json.dumps({"model_key": "resnet18", "status": "completed"}), encoding="utf-8"
+    )
+    (run_dir / "resolved_config.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "seed": 42,
+                "training": {"learning_rate": 0.0003, "epochs": 30},
+                "dataset": {"augmentation": {"enabled": False}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        should_run_resnet18_train(
+            paths,
+            label="EXP-02",
+            run_flag=True,
+            expected_lr=0.0003,
+            expected_aug=False,
+        )
+        is False
+    )
