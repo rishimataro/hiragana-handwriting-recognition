@@ -195,6 +195,28 @@ def test_densenet121_custom_and_torchvision_parameter_parity() -> None:
     assert custom_params["total_parameters"] == tv_params["total_parameters"] == 7_001_006
 
 
+def test_mobilenetv3_small_custom_and_torchvision_parity() -> None:
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("torchvision")
+    from src.evaluation.benchmark import count_model_parameters
+    from src.models.library_models import build_library_model
+    from src.models.mobilenetv3 import build_model as build_custom_mobilenetv3
+
+    custom = build_custom_mobilenetv3(num_classes=46)
+    library = build_library_model("mobilenetv3_small", num_classes=46, weights_mode="none")
+    assert (
+        count_model_parameters(custom)["total_parameters"]
+        == count_model_parameters(library)["total_parameters"]
+        == 1_565_006
+    )
+    # Same parameter tensor shapes in the same order: only module names differ.
+    custom_shapes = [tuple(p.shape) for p in custom.parameters()]
+    library_shapes = [tuple(p.shape) for p in library.parameters()]
+    assert custom_shapes == library_shapes
+    with torch.no_grad():
+        assert tuple(library.eval()(torch.randn(1, 3, 64, 64)).shape) == (1, 46)
+
+
 def test_train_and_evaluate_library_smoke_end_to_end(tmp_path: Path) -> None:
     pytest.importorskip("torch")
     pytest.importorskip("torchvision")
