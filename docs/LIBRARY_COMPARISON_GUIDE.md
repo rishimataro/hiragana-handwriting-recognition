@@ -15,7 +15,7 @@ Tài liệu này hướng dẫn cả **4 thành viên** (`ResNet-18`, `VGG-16`, 
 | Thành viên | `model_key` | Kiến trúc tự dựng | Đối chứng `torchvision.models` | Ghi chú khác biệt cần nêu khi báo cáo |
 |---|---|---|---|---|
 | TV01 — Linh | `resnet18` | `src/models/resnet18/model.py` | `torchvision.models.resnet18` | Cấu trúc chuẩn ImageNet (`fc` → 46 lớp). |
-| TV02 — Trí | `vgg16` | `src/models/vgg16/model.py` (`vgg16_bn_compact`) | `torchvision.models.vgg16_bn` | Cùng có BatchNorm, nhưng bản `torchvision` giữ classifier gốc `7×7 → 4096 → 4096` (nặng hơn đáng kể so với compact head `2×2 → 512`). |
+| TV02 — Trí | `vgg16` | `src/models/vgg16/model.py` (`vgg16_bn_compact`) | `torchvision.models.vgg16_bn` | Cùng có BatchNorm, nhưng bản `torchvision` giữ classifier gốc `7×7 → 4096 → 4096` (nặng hơn đáng kể so với compact head `2×2 → 512`: `134,457,454` vs `15,791,598` tham số). Notebook riêng: [04b_vgg16_torchvision.ipynb](../notebooks/models/04b_vgg16_torchvision.ipynb). |
 | TV03 — Truyền | `densenet121` | `src/models/densenet121/model.py` | `torchvision.models.densenet121` | Cùng cấu hình `(6, 12, 24, 16)`, $k=32$, $\theta=0.5$, `classifier` → 46 lớp (`7,001,006` tham số). |
 | TV04 — Thảo | `mobilenetv3_small` | `src/models/mobilenetv3/model.py` | `torchvision.models.mobilenet_v3_small` | Cùng `width_mult=1.0`, 11 inverted residual blocks + SE + HardSwish (`classifier[3]` → 46 lớp, `1,565,006` tham số, trùng bản tự dựng). Notebook riêng: [06b_mobilenetv3_small_torchvision.ipynb](../notebooks/models/06b_mobilenetv3_small_torchvision.ipynb). |
 
