@@ -234,6 +234,26 @@ Chênh lệch (torchvision − tự dựng): accuracy −1.66 điểm %, macro F
 - Khoảng cách 1.66 điểm % không chứng minh bản tự dựng tốt hơn thư viện: nó đến từ khởi tạo khác (tương đương khác seed) và early stopping `patience=8` dừng run torchvision ở epoch 21 trong lịch cosine 30 epoch.
 - Chưa kiểm chứng bằng thí nghiệm có đối chứng rằng chạy đủ 30 epoch sẽ thu hẹp khoảng cách. Nếu chạy thêm (ví dụ `patience` ≥ 30 hoặc nhiều seed), phải ghi quyết định trước, chỉ chọn checkpoint theo validation và báo cáo là thí nghiệm bổ sung, vì test của bản torchvision đã được dùng một lần.
 
-### Thí nghiệm bổ sung: torchvision đủ 30 epoch (quyết định 19/12/2026, chưa chạy)
+### Thí nghiệm bổ sung: torchvision đủ 30 epoch (quyết định 19/12/2026, đã chạy)
 
-Kiểm tra trực tiếp giả thuyết ở mục 3: chạy lại torchvision với đúng EXP-04 (seed 42, AdamW, cosine `t_max=30`) nhưng tắt early stopping (`--override training.early_stopping.enabled=false`, có test `test_exp04_override_disables_early_stopping_for_full_30_epoch_run`), để hai bản có cùng lịch train thực tế. Checkpoint chọn theo min val_loss. Test chạy một lần cho đúng run `tv-scratch-exp04-full30`, kết quả lưu riêng ở `artifacts/metrics/mobilenetv3_small_torchvision_none_full30_test/`. Đây là thí nghiệm bổ sung: không thay kết quả torchvision ở trên, không thay EXP-04 chính thức, không chỉnh thêm cấu hình sau khi xem test. Một seed vẫn chưa đủ để kết luận về phương sai giữa các lần khởi tạo. Notebook: mục 5 của 06b.
+Kiểm tra trực tiếp giả thuyết ở mục 3: chạy lại torchvision với đúng EXP-04 (seed 42, AdamW, cosine `t_max=30`) nhưng tắt early stopping (`--override training.early_stopping.enabled=false`, có test `test_exp04_override_disables_early_stopping_for_full_30_epoch_run`). Quyết định được ghi trước khi chạy (#161). Checkpoint chọn theo min val_loss; test chạy một lần cho đúng run này. Đây là thí nghiệm bổ sung: không thay EXP-04 chính thức, không chỉnh thêm cấu hình sau khi xem test. Notebook: mục 5 của 06b (Colab T4, commit `3df4b5e`). Kết quả trên Drive: `artifacts/metrics/mobilenetv3_small_torchvision_none_full30_test/`.
+
+| | Tự dựng EXP-04 | torchvision (early stop) | torchvision đủ 30 epoch |
+|---|---:|---:|---:|
+| Run | `…adamw-cosine_s42_20261213-0744` | `…tv-scratch-exp04_s42_20261219-0457` | `…tv-scratch-exp04-full30_s42_20261219-0530` |
+| Test accuracy | 98.9234% | 97.2671% | 98.0538% |
+| Macro P / R / F1 | 98.9374 / 98.9201 / 98.9207% | 97.3816 / 97.2653 / 97.2755% | 98.0979 / 98.0501 / 98.0518% |
+| Lỗi / 2.415 | 26 | 66 | 47 |
+| Epoch tốt nhất / epoch dừng | 30 / 30 | 13 / 21 | 30 / 30 |
+| Best val_loss / val_acc tại best | 0.0523 / 98.84% | 0.0798 / 97.64% | 0.0537 / 98.72% |
+| Median latency T4 | 6.74 ms | 5.53 ms | 5.48 ms |
+
+Nhận xét:
+
+1. **Early stopping là nguyên nhân thật:** chạy đủ lịch cosine, khoảng cách test giảm từ −1.66 xuống −0.87 điểm % (lỗi chênh +40 → +21). Run mới cũng cải thiện mạnh ở giai đoạn lr thấp (val_loss 0.0759 ở epoch 17 → 0.0537 ở epoch 30) và đạt best ở epoch cuối, giống bản tự dựng.
+2. **Trên validation hai bản gần như ngang nhau** (val_loss 0.0537 so với 0.0523; val_acc 98.72% so với 98.84%, lệch khoảng 3 ảnh), nhưng test lệch 21 ảnh. Phần chênh còn lại phù hợp với biến động giữa các lần train hơn là khác biệt kiến trúc (đã kiểm chứng hai bản tính toán như nhau).
+3. **Cùng seed không tái lập được trên GPU:** run early stop và run full30 dùng cùng seed 42, cùng EXP-04 và engine, `deterministic: true`; cờ tắt early stopping không ảnh hưởng các epoch đầu. Dù vậy train_loss epoch 1 đã khác (1.3987 so với 1.3616) và val_loss epoch 13 là 0.0798 so với 0.0831. Muốn so hai cách cài đặt chắc chắn cần nhiều seed.
+4. **Nhóm lỗi thay đổi:** cặp は→ほ (5 lần) của run early stop không còn; lỗi rải rác hơn, mỗi cặp nhiều nhất 2 lần (の→へ, ろ→ち, せ→や, わ→め).
+5. **Tốc độ:** torchvision vẫn nhanh hơn khoảng 19% nhờ activation gộp kernel.
+
+**Kết luận cho báo cáo:** cùng lịch train đủ 30 epoch, bản tự dựng và torchvision cho độ chính xác gần nhau (test 98.92% so với 98.05%, gần ngang trên validation); khoảng cách 1.66 điểm % ban đầu chủ yếu do early stopping. Bản tự dựng đúng về kiến trúc nhưng chậm hơn. Giới hạn: mỗi cấu hình một run; chưa chạy kiểm định McNemar (danh sách ảnh sai của torchvision chỉ có trên Drive); cần 2–3 seed mỗi bản để khẳng định phần chênh còn lại là biến động ngẫu nhiên.
