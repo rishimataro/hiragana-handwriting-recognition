@@ -204,12 +204,56 @@ Không đăng comment, đóng issue hoặc đổi Project trong phiên chuẩn b
 
 ## So sánh tự dựng vs `torchvision` (cùng train từ đầu)
 
-Theo [LIBRARY_COMPARISON_GUIDE.md](../LIBRARY_COMPARISON_GUIDE.md). Notebook: [06b_mobilenetv3_small_torchvision.ipynb](../../notebooks/models/06b_mobilenetv3_small_torchvision.ipynb), chỉ chế độ `weights=None`, cấu hình EXP-04.
+Theo [LIBRARY_COMPARISON_GUIDE.md](../LIBRARY_COMPARISON_GUIDE.md). Notebook: [06b_mobilenetv3_small_torchvision.ipynb](../../notebooks/models/06b_mobilenetv3_small_torchvision.ipynb), chỉ chế độ `weights=None`, cấu hình EXP-04 (AdamW lr 0.001, wd 0.0005, cosine `t_max=30`, `patience=8`, seed 42). Run torchvision chạy trên Colab Tesla T4, commit `fdc5a9e`, Python 3.13.18, torch 2.14.1+cu130, torchvision 0.29.1+cu130. Kết quả lưu trên Drive nhóm tại `artifacts/metrics/mobilenetv3_small_torchvision_none_test/` (gồm `custom_vs_library.{json,md}`). Test của bản torchvision chỉ chạy một lần, sau khi đã chọn checkpoint theo min val_loss.
 
-- **Đã kiểm chứng (CPU, torch 2.14.1/torchvision 0.29.2):** `test_mobilenetv3_small_custom_and_torchvision_parity` cho thấy hai bản cùng 1.565.006 tham số, cùng hình dạng và thứ tự tensor tham số, logits `(B,46)`. BatchNorm `eps=1e-3, momentum=0.01`, dropout 0.2 và cách khởi tạo cũng giống nhau. Chênh lệch kết quả sau train vì vậy phản ánh khởi tạo ngẫu nhiên/thứ tự RNG, không phải khác biệt kiến trúc.
-- **Chưa có:** run train/validation và test của bản `torchvision` trên T4. Bảng dưới chờ `custom_vs_library.md` do `scripts.evaluate_library` xuất ra; không điền số khi chưa có artifact.
+### Kết quả
 
-| Implementation | Run | Test accuracy | Lỗi / 2.415 | Macro F1 | Median latency |
-|---|---|---:|---:|---:|---:|
-| Tự dựng (EXP-04, chính thức) | `mobilenetv3_small_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261213-0744` | 98.9234% | 26 | 98.9207% | 6.7427 ms |
-| `torchvision` scratch | Pending | Pending | Pending | Pending | Pending |
+| | Tự dựng (EXP-04, chính thức) | `torchvision` scratch |
+|---|---:|---:|
+| Run | `mobilenetv3_small_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261213-0744` | `mobilenetv3_small_etl7-hiragana46-clean-v1_tv-scratch-exp04_s42_20261219-0457` |
+| Test accuracy | 98.9234% | 97.2671% |
+| Macro P / R / F1 | 98.9374 / 98.9201 / 98.9207% | 97.3816 / 97.2653 / 97.2755% |
+| Lỗi / 2.415 | 26 | 66 |
+| Tham số / weights | 1.565.006 / 6,10 MB | 1.565.006 / 6,10 MB |
+| Median latency T4 | 6.7427 ms | 5.53 ms |
+| Epoch tốt nhất / epoch dừng | 30 / 30 (hết epoch) | 13 / 21 (early stop) |
+| Best val_loss / val_acc tại best | 0.0523 / 98.84% | 0.0798 / 97.64% |
+
+Chênh lệch (torchvision − tự dựng): accuracy −1.66 điểm %, macro F1 −1.65 điểm %, +40 lỗi. Cặp nhầm nhiều nhất của bản torchvision là は→ほ (5 lần); các cặp khác 1–2 lỗi. Kết quả test khớp với validation của từng run. Mỗi bên chỉ có một run với một seed.
+
+### Phân tích nguyên nhân (kiểm chứng trên CPU, torch 2.14.1+cpu, torchvision 0.29.2+cpu)
+
+1. **Kiến trúc và phép tính giống hệt nhau.** Chép trọng số bản tự dựng sang bản torchvision theo thứ tự (244 tensor, cùng shape): logits chênh tối đa 5,6e-16 (eval) và 8e-8 (train), gradient chênh tối đa 1,7e-7, tức chỉ là sai số số thực. Bảng 11 block, SE, HardSwish, BatchNorm `eps=1e-3, momentum=0.01`, dropout 0.2 trùng nhau. Engine train không đổi giữa `98c5d17` (run tự dựng) và `fdc5a9e` (run torchvision) ở `src/training`, `src/data`, `scripts/train.py`.
+2. **Khởi tạo khác nhau dù cùng seed 42.** `src/models/library_models.py` dựng torchvision với head 1000 lớp rồi thay `classifier[3]` bằng `nn.Linear(1024, 46)` mới, nên lớp này nhận khởi tạo mặc định của PyTorch (weight std 0,018, bias tới ±0,031) thay vì N(0; 0,01) và bias 0 như bản tự dựng. Việc dựng head 1000 lớp cũng tiêu thụ thêm số ngẫu nhiên, nên mọi trọng số khác nhau ngay từ conv đầu tiên: hai run tương đương hai seed khác nhau.
+3. **Early stopping cắt run torchvision giữa lịch cosine (yếu tố chính).** Bản tự dựng không có 8 epoch liền không cải thiện (lâu nhất 4 epoch, từ 10 đến 14) nên chạy đủ 30 epoch; phần cải thiện lớn nhất nằm ở giai đoạn lr thấp (epoch 22–30, lr < 2,1e-4): val_loss 0,075 → 0,052, val_acc 97,9% → 98,8%. Bản torchvision đạt best ở epoch 13, dao động ở epoch 14–21 (val_loss khoảng 0,09–0,16) và dừng ở epoch 21 khi lr còn 2,6e-4, không tới giai đoạn lr thấp. Ở epoch 17–21 bản tự dựng cũng chỉ có val_loss 0,066–0,080.
+4. **Latency.** Bản tự dựng viết HardSwish/HardSigmoid bằng `relu6(x+3)/6` và phép nhân (nhiều kernel nhỏ); torchvision dùng `nn.Hardswish`/`nn.Hardsigmoid` gộp kernel. CPU batch 32: 33,4 ms (tự dựng) so với 31,0 ms (torchvision). Chỉ ảnh hưởng tốc độ, không ảnh hưởng độ chính xác.
+
+### Kết luận
+
+- Bản tự dựng tái hiện đúng MobileNetV3-Small của torchvision về kiến trúc và phép tính; khác biệt thật duy nhất ở phía model là khởi tạo head 46 lớp đúng theo bài báo (N(0; 0,01), bias 0). Bản torchvision nhanh hơn nhờ activation gộp kernel.
+- Khoảng cách 1.66 điểm % không chứng minh bản tự dựng tốt hơn thư viện: nó đến từ khởi tạo khác (tương đương khác seed) và early stopping `patience=8` dừng run torchvision ở epoch 21 trong lịch cosine 30 epoch.
+- Chưa kiểm chứng bằng thí nghiệm có đối chứng rằng chạy đủ 30 epoch sẽ thu hẹp khoảng cách. Nếu chạy thêm (ví dụ `patience` ≥ 30 hoặc nhiều seed), phải ghi quyết định trước, chỉ chọn checkpoint theo validation và báo cáo là thí nghiệm bổ sung, vì test của bản torchvision đã được dùng một lần.
+
+### Thí nghiệm bổ sung: torchvision đủ 30 epoch (quyết định 19/12/2026, đã chạy)
+
+Kiểm tra trực tiếp giả thuyết ở mục 3: chạy lại torchvision với đúng EXP-04 (seed 42, AdamW, cosine `t_max=30`) nhưng tắt early stopping (`--override training.early_stopping.enabled=false`, có test `test_exp04_override_disables_early_stopping_for_full_30_epoch_run`). Quyết định được ghi trước khi chạy (#161). Checkpoint chọn theo min val_loss; test chạy một lần cho đúng run này. Đây là thí nghiệm bổ sung: không thay EXP-04 chính thức, không chỉnh thêm cấu hình sau khi xem test. Notebook: mục 5 của 06b (Colab T4, commit `3df4b5e`). Kết quả trên Drive: `artifacts/metrics/mobilenetv3_small_torchvision_none_full30_test/`.
+
+| | Tự dựng EXP-04 | torchvision (early stop) | torchvision đủ 30 epoch |
+|---|---:|---:|---:|
+| Run | `…adamw-cosine_s42_20261213-0744` | `…tv-scratch-exp04_s42_20261219-0457` | `…tv-scratch-exp04-full30_s42_20261219-0530` |
+| Test accuracy | 98.9234% | 97.2671% | 98.0538% |
+| Macro P / R / F1 | 98.9374 / 98.9201 / 98.9207% | 97.3816 / 97.2653 / 97.2755% | 98.0979 / 98.0501 / 98.0518% |
+| Lỗi / 2.415 | 26 | 66 | 47 |
+| Epoch tốt nhất / epoch dừng | 30 / 30 | 13 / 21 | 30 / 30 |
+| Best val_loss / val_acc tại best | 0.0523 / 98.84% | 0.0798 / 97.64% | 0.0537 / 98.72% |
+| Median latency T4 | 6.74 ms | 5.53 ms | 5.48 ms |
+
+Nhận xét:
+
+1. **Early stopping là nguyên nhân thật:** chạy đủ lịch cosine, khoảng cách test giảm từ −1.66 xuống −0.87 điểm % (lỗi chênh +40 → +21). Run mới cũng cải thiện mạnh ở giai đoạn lr thấp (val_loss 0.0759 ở epoch 17 → 0.0537 ở epoch 30) và đạt best ở epoch cuối, giống bản tự dựng.
+2. **Trên validation hai bản gần như ngang nhau** (val_loss 0.0537 so với 0.0523; val_acc 98.72% so với 98.84%, lệch khoảng 3 ảnh), nhưng test lệch 21 ảnh. Phần chênh còn lại phù hợp với biến động giữa các lần train hơn là khác biệt kiến trúc (đã kiểm chứng hai bản tính toán như nhau).
+3. **Cùng seed không tái lập được trên GPU:** run early stop và run full30 dùng cùng seed 42, cùng EXP-04 và engine, `deterministic: true`; cờ tắt early stopping không ảnh hưởng các epoch đầu. Dù vậy train_loss epoch 1 đã khác (1.3987 so với 1.3616) và val_loss epoch 13 là 0.0798 so với 0.0831. Muốn so hai cách cài đặt chắc chắn cần nhiều seed.
+4. **Nhóm lỗi thay đổi:** cặp は→ほ (5 lần) của run early stop không còn; lỗi rải rác hơn, mỗi cặp nhiều nhất 2 lần (の→へ, ろ→ち, せ→や, わ→め).
+5. **Tốc độ:** torchvision vẫn nhanh hơn khoảng 19% nhờ activation gộp kernel.
+
+**Kết luận cho báo cáo:** cùng lịch train đủ 30 epoch, bản tự dựng và torchvision cho độ chính xác gần nhau (test 98.92% so với 98.05%, gần ngang trên validation); khoảng cách 1.66 điểm % ban đầu chủ yếu do early stopping. Bản tự dựng đúng về kiến trúc nhưng chậm hơn. Giới hạn: mỗi cấu hình một run; chưa chạy kiểm định McNemar (danh sách ảnh sai của torchvision chỉ có trên Drive); cần 2–3 seed mỗi bản để khẳng định phần chênh còn lại là biến động ngẫu nhiên.

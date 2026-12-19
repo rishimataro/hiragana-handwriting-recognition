@@ -240,6 +240,23 @@ def test_resnet18_custom_and_torchvision_parity() -> None:
         assert bool(torch.isfinite(out).all().item())
 
 
+def test_exp04_override_disables_early_stopping_for_full_30_epoch_run() -> None:
+    from src.utils.config import compose_config
+
+    resolved = compose_config(
+        dataset_config_path="configs/dataset.yaml",
+        model_config_path="configs/models/mobilenetv3_small.yaml",
+        experiment_config_path="experiments/configs/mobilenetv3_exp04_adamw_cosine.yaml",
+        cli_overrides=["training.early_stopping.enabled=false"],
+        require_model=True,
+    )
+    training = resolved["training"]
+    # A string "false" would be truthy in the trainer's bool(...) and silently keep early stop.
+    assert training["early_stopping"]["enabled"] is False
+    assert training["epochs"] == 30
+    assert training["scheduler"]["t_max"] == 30
+
+
 def test_train_and_evaluate_library_smoke_end_to_end(tmp_path: Path) -> None:
     pytest.importorskip("torch")
     pytest.importorskip("torchvision")

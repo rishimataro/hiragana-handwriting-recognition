@@ -171,11 +171,64 @@ Tất cả các thí nghiệm sử dụng `etl7-hiragana46-clean-v1`, `seed=42`,
 
 ## 16. Đối chứng ResNet-18 Custom vs TorchVision Library (`torchvision.models.resnet18`)
 
-- **Cơ sở hạ tầng dùng chung:** Sử dụng `src/models/library_models.py` (`build_library_model("resnet18", num_classes=46, weights_mode="none")`), `scripts/train_library.py`, `scripts/evaluate_library.py` và hướng dẫn [docs/LIBRARY_COMPARISON_GUIDE.md](../LIBRARY_COMPARISON_GUIDE.md).
-- **Notebook Colab:** [notebooks/models/03b_resnet18_torchvision.ipynb](../../notebooks/models/03b_resnet18_torchvision.ipynb) (chế độ `--weights-mode none`, train from scratch, không dùng pretrained).
-- **So sánh kiến trúc & khởi tạo trọng số:**
-  - Cả hai bản đều dùng stem `7×7 stride=2` + `MaxPool 3×3 stride=2`, 4 stages `BasicBlock` `[2, 2, 2, 2]`, `AdaptiveAvgPool2d((1, 1))`, classifier `Linear(512, 46)`, không có `Softmax` trong `forward()`, và đều dùng `Conv2d` Kaiming `fan_out` + `BatchNorm2d(weight=1, bias=0)`.
-  - Khác biệt nhỏ ở lớp `fc` cuối: bản Custom khởi tạo `normal_(0, 0.01)` / bias `0`, còn bản TorchVision sau `_replace_classification_head` giữ khởi tạo mặc định của `nn.Linear` (`kaiming_uniform_`).
-- **Cấu hình đối chứng công bằng (`EXP-03`):** Dùng chung `etl7-hiragana46-clean-v1` (`11,270 / 2,415 / 2,415`), `seed=42`, `batch_size=32`, `epochs=30`, `Adam lr=0.0003`, `weight_decay=0.0`, `CrossEntropyLoss`, `patience=5`, train-only augmentation (`experiments/configs/resnet18_exp03_aug.yaml`), đối chiếu với run Custom tối ưu `resnet18_etl7-hiragana46-clean-v1_lr-0p0003-aug_s42_20261217-1852` (`99.2961%`, `17` lỗi).
-- **Đường dẫn tách riêng trên Drive nhóm:** Checkpoints/logs tại `artifacts/resnet18_torchvision/`; kết quả đánh giá và bảng `custom_vs_library.{json,md}` tại `artifacts/metrics/resnet18_torchvision_none_test/`.
-- **Trạng thái thực nghiệm trên Colab T4:** **PENDING** (chưa chạy train/eval Library trên Colab).
+### 16.1. Mục tiêu, môi trường & kiểm soát thực nghiệm
+
+- **Mục tiêu:** Đối chứng công bằng giữa **ResNet-18 Custom** (`src/models/resnet18/`) và **TorchVision `torchvision.models.resnet18(weights=None)`** (`src/models/library_models.py`) trên cùng tập dữ liệu, cùng split, cùng seed, cùng cấu hình `EXP-03` tốt nhất của Custom và cùng pipeline `scripts/train_library.py` / `scripts/evaluate_library.py` ([docs/LIBRARY_COMPARISON_GUIDE.md](../LIBRARY_COMPARISON_GUIDE.md)).
+- **Notebook Colab:** [notebooks/models/03b_resnet18_torchvision.ipynb](../../notebooks/models/03b_resnet18_torchvision.ipynb) (`--weights-mode none`, không dùng pretrained).
+- **Môi trường thực tế trên Colab:** Source commit `74334d461fd922fbc1c2c850d6f3166d3dae67b9`, GPU **Tesla T4** (`14.56 GB` VRAM), `Python 3.13.18`, `PyTorch 2.14.1+cu130`, `TorchVision 0.29.1+cu130`, `CUDA 13.0`, `FP32`, `seed=42`, `etl7-hiragana46-clean-v1` (`11,270 / 2,415 / 2,415`, `3×64×64`, `46` lớp).
+- **Cấu hình `EXP-03` kiểm soát chung:** `batch_size=32`, `epochs=30`, `Adam(lr=0.0003, weight_decay=0.0)`, `CrossEntropyLoss`, `early_stopping.patience=5`, checkpoint theo `min val_loss`, train-only augmentation (`experiments/configs/resnet18_exp03_aug.yaml`).
+
+### 16.2. Architecture Parity & Khác biệt khởi tạo
+
+- **Kết quả `tv-parity-check` trên Colab (`PASS`):** Cả Custom và TorchVision (`weights_mode="none"`, `weights_arg=null`, `has_softmax=false`) đều có `11,200,110` tham số (`trainable=11,200,110`, `non_trainable=0`), logits shape `(2, 46)`, và `parameter_shapes_match=true`.
+- **Khác biệt khởi tạo classifier (`fc`):** Custom khởi tạo `fc` bằng `normal_(0, 0.01)` và `bias=0`; bản TorchVision sau `_replace_classification_head` dùng khởi tạo mặc định của `nn.Linear` (`kaiming_uniform_`), đồng thời việc khởi tạo head 1000 lớp trước khi thay thế tiêu thụ thêm trạng thái RNG. Do đó, khớp số lượng/kích thước tham số **không** đồng nghĩa hai mô hình có cùng giá trị trọng số ban đầu hay dự đoán giống nhau.
+
+### 16.3. Kết quả Training & Validation (`tv-scratch-exp03`)
+
+- **Run ID:** `resnet18_etl7-hiragana46-clean-v1_tv-scratch-exp03_s42_20261219-0531`
+- **Trạng thái:** `completed` | **Stop reason:** `early_stop` (`last_epoch=9` / `max_epochs=30`)
+- **Best checkpoint:** `best.pt` tại **`epoch=4`** (`best_val_loss=0.05488267285945993`, `val_accuracy=98.4265%`). *(Epoch 8 đạt `val_accuracy=98.7992%` nhưng `val_loss=0.0576 > 0.0549`, nên không chọn epoch 8 theo quy ước `min val_loss`.)*
+
+| Epoch | Train Loss | Train Accuracy | Val Loss | Val Accuracy |
+|---:|---:|---:|---:|---:|
+| 1 | 0.5431 | 87.44% | 0.1342 | 95.86% |
+| 2 | 0.0865 | 97.71% | 0.1844 | 94.74% |
+| 3 | 0.0584 | 98.37% | 0.0938 | 97.47% |
+| **4** | **0.0418** | **98.87%** | **0.0549** | **98.43%** |
+| 5 | 0.0328 | 98.92% | 0.0859 | 97.43% |
+| 6 | 0.0419 | 98.89% | 0.1583 | 95.45% |
+| 7 | 0.0296 | 99.16% | 0.0574 | 98.22% |
+| 8 | 0.0123 | 99.67% | 0.0576 | 98.80% |
+| 9 | 0.0225 | 99.37% | 0.0623 | 98.47% |
+
+*(Các số liệu từng epoch trên lấy từ stdout Colab đã làm tròn 4 chữ số thập phân; chưa đọc trực tiếp `history.csv` từ Drive nên không tự ghi cột `epoch_seconds`.)*
+
+### 16.4. Kết quả Final Test & Phân tích lỗi (`best.pt` epoch `4`, `2,415` ảnh `test`)
+
+- **Test metrics (`ratio_0_1`):** `accuracy=0.9805383022774327` (`98.0538%`, `2,368` đúng, `47` sai), `macro_precision=0.9811726682193348` (`98.1173%`), `macro_recall=0.9805010412065376` (`98.0501%`), `macro_f1=0.9805265905037688` (`98.0527%`).
+- **Các cặp nhầm lẫn tiêu biểu (`confused_pairs.csv`):** `と (to) → て (te)` (`3`), `き (ki) → さ (sa)` (`2`), `さ (sa) → こ (ko)` (`2`), `ひ (hi) → か (ka)` (`2`), `む (mu) → お (o)` (`2`), `る (ru) → ろ (ro)` (`2`). Các cặp này đều có phần thân cong hoặc nét cắt tương đồng khi viết tay biến thiên, nhưng chưa có bằng chứng từ feature maps trung gian nên không khẳng định nguyên nhân nội tại của từng lỗi.
+
+### 16.5. Bảng so sánh Custom vs TorchVision Library
+
+| Metric | Custom (`EXP-03`, chính thức) | TorchVision Library (`tv-scratch-exp03`) |
+|---|---:|---:|
+| Run ID | `resnet18_etl7-hiragana46-clean-v1_lr-0p0003-aug_s42_20261217-1852` | `resnet18_etl7-hiragana46-clean-v1_tv-scratch-exp03_s42_20261219-0531` |
+| Weights mode | `none` | `none` |
+| Parameters | `11,200,110` | `11,200,110` |
+| Weights-only size (`MiB`, `bytes / 1024²`) | `42.80` | `42.80` |
+| Max epochs / Epochs trained / Best epoch | `30` / `23` / `18` | `30` / `9` / `4` |
+| Best validation loss | `0.019498` | `0.054883` |
+| Validation accuracy at best epoch | `99.5859%` | `98.4265%` |
+| Test Accuracy | `99.2961%` | `98.0538%` |
+| Macro Precision / Recall / F1 | `99.3094%` / `99.2925%` / `99.2943%` | `98.1173%` / `98.0501%` / `98.0527%` |
+| Correct / Incorrect predictions | `2,398` / `17` | `2,368` / `47` |
+| Median latency (`ms/batch`, `custom_vs_library.md`) | `3.47` | `7.33` |
+
+- **Tổng hợp từ `custom_vs_library.md`:** `comparison_type=scratch_custom_vs_library`, `strictly_comparable_under_scratch_contract=True`; **Delta (`Library − Custom`):** Accuracy `-1.24 pp`, Macro F1 `-1.24 pp`, Errors `+30` (Custom giảm khoảng `63.83%` số lỗi so với Library trong lần chạy này).
+- **Artifacts trên Drive nhóm:** Checkpoints/logs tại `artifacts/resnet18_torchvision/`; báo cáo và hình đánh giá (`metrics.json`, `per_class_metrics.csv`, `confusion_matrix.{csv,json,png}`, `confused_pairs.csv`, `misclassified_samples.csv`, `error_gallery.png`, `benchmark.json`, `custom_vs_library.{json,md}`) tại `artifacts/metrics/resnet18_torchvision_none_test/`. *(Chưa đọc trực tiếp `benchmark.json` của Library trên Drive nên chưa ghi thêm `mean_ms`, `p95_ms`, `throughput` hoặc `peak_cuda_memory_mb` của Library.)*
+
+### 16.6. Nhận xét & Giới hạn thực nghiệm
+
+- ResNet-18 Custom đạt Test Accuracy cao hơn khoảng `1.24` điểm phần trăm so với TorchVision Library trong điều kiện thực nghiệm hiện tại, cho thấy phiên bản tự triển khai hoạt động hiệu quả và đạt architecture parity về cấu trúc đã kiểm tra.
+- Sự khác biệt về kết quả có thể liên quan đến khởi tạo trọng số (lớp `fc` và trạng thái RNG), quỹ đạo tối ưu và việc early stopping dừng bản Library ở epoch `9` (so với `23` của Custom); hiện chưa đủ bằng chứng để xác định yếu tố nào là nguyên nhân trực tiếp.
+- Do mới thực nghiệm với một seed (`seed=42`), không kết luận Custom luôn vượt trội hơn Library, và không quy kết khác biệt latency (`3.47` vs `7.33 ms/batch`) do chất lượng code triển khai khi chưa kiểm soát biến động benchmark giữa các phiên Colab khác nhau.
