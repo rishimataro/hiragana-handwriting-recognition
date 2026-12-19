@@ -2,19 +2,20 @@
 
 Lớp FastAPI mỏng phục vụ [app Flutter](../flutter_app/README.md): `POST /predict` nhận một ảnh và chạy qua mọi model đã nạp.
 
-Server **không** tự load checkpoint hay tiền xử lý ảnh. Hai việc đó thuộc INT-02 (`src/inference/predictor.py`, TV01). Khi chưa có INT-02, server vẫn khởi động được, nhưng `/predict` trả `503`.
+Load checkpoint và tiền xử lý ảnh do INT-02 (`src/inference/predictor.py`) đảm nhận: dùng lại checkpoint loader TRAIN-03, registry INT-01, tiền xử lý DATA-04 và `label_mapping.json`, nên ảnh được xử lý giống hệt lúc đánh giá. Khi không có checkpoint nào, server vẫn khởi động được, nhưng `/predict` trả `503`.
 
 ## Chạy
 
 Từ thư mục gốc repo:
 
 ```powershell
-pip install -r demo/server/requirements.txt
-$env:CHECKPOINT_DIR = "D:\checkpoints"   # chứa <model_key>/best.pt
+pip install -r requirements.txt -r demo/server/requirements.txt   # torch theo pytorch.org trước
+# Mặc định đọc artifacts/demo_checkpoints/<model_key>/best.pt (đã bị .gitignore)
+# $env:CHECKPOINT_DIR = "D:\checkpoints"
 uvicorn demo.server.app:app --port 8000
 ```
 
-Model key: `densenet121`, `resnet18`, `mobilenetv3_small`, `vgg16`. Model nào thiếu `best.pt` sẽ bị bỏ qua, và server ghi cảnh báo vào log.
+Model key: `densenet121`, `resnet18`, `mobilenetv3_small` (chưa nạp `vgg16` vì TV02 chưa hoàn tất model). Model nào thiếu `best.pt` sẽ bị bỏ qua, và server ghi cảnh báo vào log.
 
 ## API
 
@@ -25,16 +26,11 @@ Model key: `densenet121`, `resnet18`, `mobilenetv3_small`, `vgg16`. Model nào t
 
 `score` là softmax, chưa hiệu chỉnh. Server không lưu ảnh người dùng gửi lên.
 
-## Hợp đồng cần từ INT-02
+## Checkpoint
 
-```python
-from src.inference.predictor import load_predictor
+Chép `best.pt` chính thức của từng model từ Drive nhóm vào `artifacts/demo_checkpoints/<model_key>/best.pt`. MobileNetV3 dùng run EXP-04, không dùng EXP-07.
 
-predictor = load_predictor(model_key: str, checkpoint_path: Path)
-predictor.predict(image: PIL.Image.Image, top_k: int) -> list[TopK]  # TopK(id, char, score), xếp giảm dần
-```
-
-`predict` phải tự chạy tiền xử lý DATA-04 (giống lúc đánh giá) và đọc checkpoint an toàn (`weights_only=True`). Nếu TV01 chọn interface khác, chỉ cần sửa `load_predictors()` trong `app.py`.
+Loader TRAIN-03 giải tuần tự hóa toàn bộ file (pickle, `weights_only=False`), nên chỉ nạp checkpoint do nhóm tạo. Loader kiểm tra `model_key` và `dataset_version` khớp với mapping, rồi nạp trọng số với `strict=True`; sai một trong hai thì server dừng khi khởi động thay vì chạy với model sai.
 
 ## Kiểm thử
 

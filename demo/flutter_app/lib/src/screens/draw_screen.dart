@@ -8,11 +8,18 @@ import '../data/models.dart';
 import '../theme.dart';
 import '../widgets/ink_canvas.dart';
 
+/// Display order and names; a key the server adds later still shows, under its raw key.
+const _modelNames = {
+  'densenet121': 'DenseNet-121',
+  'resnet18': 'ResNet-18',
+  'mobilenetv3_small': 'MobileNetV3-Small',
+  'vgg16': 'VGG-16',
+};
+
 class DrawScreen extends StatefulWidget {
-  const DrawScreen({super.key, required this.api, required this.report});
+  const DrawScreen({super.key, required this.api});
 
   final HiraganaApi api;
-  final OfficialReport report;
 
   @override
   State<DrawScreen> createState() => _DrawScreenState();
@@ -44,7 +51,7 @@ class _DrawScreenState extends State<DrawScreen> {
     });
     try {
       final results = await widget.api.predict(await _ink.toPng());
-      final order = [for (final m in widget.report.models) m.key];
+      final order = _modelNames.keys.toList();
       results.sort(
         (a, b) =>
             order.indexOf(a.modelKey).compareTo(order.indexOf(b.modelKey)),
@@ -103,7 +110,6 @@ class _DrawScreenState extends State<DrawScreen> {
       busy: _busy,
       error: _error,
       results: _results,
-      report: widget.report,
     );
 
     return LayoutBuilder(
@@ -118,7 +124,7 @@ class _DrawScreenState extends State<DrawScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Cả 4 model nhận cùng một ảnh. Server tiền xử lý đúng như lúc đánh giá trên tập test',
+              'Mọi model đang chạy trên server nhận cùng một ảnh. Server tiền xử lý đúng như lúc đánh giá trên tập test',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -163,20 +169,13 @@ class _ResultsPanel extends StatelessWidget {
     required this.busy,
     required this.error,
     required this.results,
-    required this.report,
   });
 
   final bool busy;
   final String? error;
   final List<ModelPrediction>? results;
-  final OfficialReport report;
 
-  String _name(String key) =>
-      report.models
-          .where((m) => m.key == key)
-          .map((m) => m.displayName)
-          .firstOrNull ??
-      key;
+  String _name(String key) => _modelNames[key] ?? key;
 
   @override
   Widget build(BuildContext context) {
@@ -187,7 +186,7 @@ class _ResultsPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Đang chạy 4 model',
+              'Đang chạy các model',
               style: TextStyle(fontSize: 14, color: Palette.secondary),
             ),
             SizedBox(height: 12),
