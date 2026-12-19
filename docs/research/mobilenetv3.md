@@ -201,3 +201,15 @@ Bảng CLI ghi hai model `ok`, ResNet/VGG `missing`; tên thiết bị hiển th
 | #42 MNV-03 | Shared train đã chạy; builder fallback hoạt động | Giữ mở: chưa build qua registry INT-01 |
 
 Không đăng comment, đóng issue hoặc đổi Project trong phiên chuẩn bị này.
+
+## So sánh tự dựng vs `torchvision` (cùng train từ đầu)
+
+Theo [LIBRARY_COMPARISON_GUIDE.md](../LIBRARY_COMPARISON_GUIDE.md). Notebook: [06b_mobilenetv3_small_torchvision.ipynb](../../notebooks/models/06b_mobilenetv3_small_torchvision.ipynb), chỉ chế độ `weights=None`, cấu hình EXP-04.
+
+- **Đã kiểm chứng (CPU, torch 2.14.1/torchvision 0.29.2):** `test_mobilenetv3_small_custom_and_torchvision_parity` cho thấy hai bản cùng 1.565.006 tham số, cùng hình dạng và thứ tự tensor tham số, logits `(B,46)`. BatchNorm `eps=1e-3, momentum=0.01`, dropout 0.2 và cách khởi tạo cũng giống nhau. Chênh lệch kết quả sau train vì vậy phản ánh khởi tạo ngẫu nhiên/thứ tự RNG, không phải khác biệt kiến trúc.
+- **Chưa có:** run train/validation và test của bản `torchvision` trên T4. Bảng dưới chờ `custom_vs_library.md` do `scripts.evaluate_library` xuất ra; không điền số khi chưa có artifact.
+
+| Implementation | Run | Test accuracy | Lỗi / 2.415 | Macro F1 | Median latency |
+|---|---|---:|---:|---:|---:|
+| Tự dựng (EXP-04, chính thức) | `mobilenetv3_small_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261213-0744` | 98.9234% | 26 | 98.9207% | 6.7427 ms |
+| `torchvision` scratch | Pending | Pending | Pending | Pending | Pending |
