@@ -2,7 +2,7 @@
 
 ## Trạng thái
 
-Nhóm đã đưa setup dùng chung vào `notebooks/environment_setup.py`; một số model notebook gọi module này, phần model/training vẫn chưa triển khai. Liên kết Colab trong [README](../README.md) mở bản trên `main`; để phát triển phải chọn branch task, không lưu thẳng về main. Không có checkpoint hoặc kết quả huấn luyện đã được nghiệm thu trong scaffold.
+Nhóm đã có setup dùng chung, data/training/evaluation và kết quả Colab T4 của MobileNetV3/DenseNet. Trạng thái từng model, checkpoint và bằng chứng ở [HANDOFF](../HANDOFF.md); mức sẵn sàng của cả bốn thành viên được tổng hợp tại [ENV-03](environment_readiness.md), chưa mặc định hoàn tất từ một runtime chạy được. Liên kết Colab trong README thường mở bản trên `main`; dùng đúng SHA/branch của task, không lưu thẳng về main.
 
 Gitflow và task/handoff theo [GIT_WORKFLOW.md](GIT_WORKFLOW.md), [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md). Mỗi runtime có môi trường riêng; cài thư viện trong notebook khác không tự cài cho runtime hiện tại.
 
@@ -75,6 +75,6 @@ Giữ raw bất biến. Sao chép processed cần dùng sang `/content` để gi
 
 ## Chạy nghiên cứu khi pipeline đã triển khai
 
-Thứ tự: setup → EDA → preprocessing/manifests chung → notebook model → comparison → inference → final report. Mỗi notebook model chỉ dùng shared split và engine. `--help` hiện có thể mô tả CLI scaffold; lệnh thực thi pipeline còn `NotImplementedError`, chưa có quy trình train runnable.
+Thứ tự: setup → EDA → preprocessing/manifests chung → notebook model → comparison → inference → final report. Mỗi notebook model chỉ dùng shared split và engine. `scripts.train`, `scripts.evaluate` và `scripts.compare_models` đã triển khai; inference/registry và một số model còn chờ owner. Không chạy lại EDA, full training hoặc final test chỉ để xác minh ENV-03; dùng synthetic preflight và artifact probe riêng theo báo cáo readiness.
 
 Trước run kiểm tra dataset version/hash, mapping đủ 46 lớp, split không leakage, `weights=None`, config và dung lượng Drive. Sau run lưu resolved config, environment, metrics và checkpoint theo [protocol](EXPERIMENT_PROTOCOL.md). Không lưu output notebook chứa secrets hoặc ảnh bị hạn chế chia sẻ.
