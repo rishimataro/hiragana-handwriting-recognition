@@ -73,7 +73,7 @@ Tất cả các run dùng chung `etl7-hiragana46-clean-v1` (`11,270` train / `2,
 
 EXP-04 là cấu hình tổng hợp AdamW/scheduler/patience so với EXP-03, không phải ablation một yếu tố. EXP-05/06/06b lần lượt khảo sát augmentation, label smoothing và batch size trên nền đã ghi trong bảng; không suy luận tác động riêng của AdamW từ EXP-04.
 
-## EXP-07 — mở rộng ngân sách train/validation, chưa chạy
+## EXP-07 — kết quả train/validation trên Colab T4
 
 Cấu hình versioned: `experiments/configs/mobilenetv3_exp07_60epochs.yaml`. Đây là thử nghiệm tiếp theo sau báo cáo EXP-04; không thay model/checkpoint hoặc kết quả test chính thức đã lưu.
 
@@ -89,7 +89,26 @@ Các trường còn lại giữ nguyên sau compose: seed 42, batch 32, AdamW lr
 
 Output riêng: `artifacts/mobilenetv3/exp07_validation/{checkpoints,logs}/<run_id>/`, variant `adamw-cosine-60ep`; khởi tạo mới, không resume EXP-04, không gọi evaluator/test/benchmark. Cell train stream log từng dòng về Colab và kiểm tra exit code; dừng cell sẽ terminate child khi nhận KeyboardInterrupt. Summary chỉ đọc history và metadata ở root mới, phân biệt validation accuracy tại best val_loss với max validation accuracy, kèm stop reason/epoch thực tế. Không chọn ứng viên từ 26 lỗi test cũ.
 
-**Chưa chạy EXP-07 trên Colab; chưa có validation metrics mới.** Khi nhận kết quả, cần `history.csv`, `resolved_config.yaml`, `run_metadata.json` và outputs mục 9 để so với validation EXP-04. Giữ nguyên bộ final test 98.9234% Accuracy/98.9207% Macro F1 của EXP-04; #45/#46 vẫn mở chờ TV01/review, không chạy test lại cho EXP-07.
+Đã nhận notebook `06_mobilenetv3 (5).ipynb`, history/config/metadata và best/last checkpoint. Run `mobilenetv3_small_etl7-hiragana46-clean-v1_adamw-cosine-60ep_s42_20261215-0807`, source `62c6122`, Tesla T4, Python 3.13.18, torch 2.14.1+cu130/CUDA 13.0, seed 42; status completed/early_stop. Đã kiểm tra config resolved khớp EXP-07 (chỉ khác checkpoint output directory), 46 epoch liên tiếp với số liệu hữu hạn, LR đúng lịch cosine T_max=60, best-loss và stop metadata khớp history. Sau best epoch 36 có đúng 10 epoch không cải thiện, dừng ở 46 là đúng patience 10; không phải lỗi thiếu 14 epoch.
+
+| Chỉ số validation | EXP-04 | EXP-07 |
+|---|---:|---:|
+| Epoch thực tế / budget | 30 / 30 | 46 / 60 |
+| Lý do dừng | max_epochs | early_stop |
+| Best val_loss | 0.05231522272238896 | 0.06371429101230487 |
+| Epoch chọn checkpoint theo val_loss | 30 | 36 |
+| Accuracy tại best val_loss | 98.8406% | 98.6335% |
+| Số ảnh validation sai tại best loss | 28 | khoảng 33 |
+| Max validation accuracy | 98.9234% | 98.8820% |
+| Epoch max validation accuracy | 25 | 42 |
+
+Accuracy EXP-07 đọc từ CSV làm tròn 6 chữ số; counts 33 lỗi ở best-loss checkpoint và 27 lỗi ở max-accuracy epoch suy ra từ tỷ lệ đã làm tròn với N=2415. EXP-04 đối chiếu từ báo cáo/metadata freeze đã chốt; không chạy lại baseline. Val loss EXP-07 cao hơn 0.0113991 (21.79%); accuracy tại checkpoint chọn theo protocol thấp hơn khoảng 0.207 điểm phần trăm (~5 ảnh). Max accuracy EXP-07 cũng thấp hơn max EXP-04 khoảng một ảnh; không lấy epoch 42 thay cho best.pt epoch 36 chỉ vì accuracy cao hơn.
+
+Train accuracy tại epoch 36 là 99.9468%, trong khi validation 98.6335%; kéo dài budget/lịch giảm LR trong run này chưa đem lại validation tốt hơn. Run dừng khi LR vẫn khoảng 0.000154982, trước cuối cosine cycle; đây là quan sát, không đủ để quy kết một nguyên nhân duy nhất hoặc kết luận 60 epoch luôn kém hơn từ một seed/run.
+
+Tổng epoch_seconds trong CSV 981.1286 giây (~16.35 phút), trung bình 21.3289 giây/epoch; không coi đây là tổng wall-clock toàn runtime/setup. Hai checkpoint đều có kích thước 19.049.855 bytes và kiểm tra ZIP/CRC hợp lệ. SHA-256 best.pt `343bb2c3c3856bad0ca2d3b5265134df3a33bdbfab6763d6f218d97e096ce254`, last.pt `72725c258fca2bed34ad1de72d912e85ac66003516f95d51d733ed88ecc896f5`. Local thiếu torch nên không deserialize/load hoặc tuyên bố reload inference EXP-07 đã pass; không đọc pickle thủ công.
+
+**Kết luận: giữ EXP-04, chưa thay checkpoint chính thức bằng EXP-07.** Notebook đã lưu outputs train/history và bảng validation; không có saved error. Hash config EXP-04 và 12 file final test khớp snapshot trước run; mọi source/outputs cell final EXP-04 giữ nguyên. Test Accuracy 98.9234%/Macro F1 98.9207%/26 lỗi vẫn thuộc EXP-04; không evaluate EXP-07 trên test. #45/#46 tiếp tục mở chờ TV01/review.
 
 ## Kết quả final test chính thức (`MNV-06`)
 
