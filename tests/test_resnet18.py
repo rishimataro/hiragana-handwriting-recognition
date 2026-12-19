@@ -650,3 +650,28 @@ def test_resnet18_should_run_train_guard(tmp_path: Path) -> None:
         )
         is False
     )
+
+
+def test_resnet18_torchvision_notebook_guards_and_config() -> None:
+    """Verify 03b_resnet18_torchvision.ipynb matches EXP-03 fair comparison and Run-All guards."""
+    import json
+
+    nb_path = Path("notebooks/models/03b_resnet18_torchvision.ipynb")
+    assert nb_path.is_file()
+    nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    sources = {c.get("id"): "".join(c.get("source", [])) for c in nb["cells"]}
+
+    assert 'MODEL_NAME = "resnet18"' in sources["tv-config"]
+    assert 'MODEL_CONFIG = "configs/models/resnet18.yaml"' in sources["tv-config"]
+    assert 'EXPERIMENT_CONFIG = "experiments/configs/resnet18_exp03_aug.yaml"' in sources["tv-config"]
+    assert 'CUSTOM_FINAL_METRICS_DIR = "resnet18_final_test"' in sources["tv-config"]
+    assert 'VARIANT_LABEL = "exp03"' in sources["tv-config"]
+
+    assert "RUN_TV_SCRATCH = False" in sources["tv-train-scratch"]
+    assert "!python -u -m scripts.train_library" in sources["tv-train-scratch"]
+    assert "--weights-mode none" in sources["tv-train-scratch"]
+    assert "RUN_TV_EVAL_ONCE = False" in sources["tv-test-eval"]
+    assert "scripts.evaluate_library" in sources["tv-test-eval"]
+
+    full_text = "\n".join(sources.values())
+    assert "--weights-mode pretrained" not in full_text

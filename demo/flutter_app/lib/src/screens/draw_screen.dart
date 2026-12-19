@@ -67,6 +67,52 @@ class _DrawScreenState extends State<DrawScreen> {
     }
   }
 
+  // shortcut: address lives in memory only, re-entered after app restart; persist if members complain.
+  Future<void> _editServer() async {
+    final field = TextEditingController(text: '${widget.api.baseUrl}');
+    String? fieldError;
+    final saved = await showDialog<Uri>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: const Text('Địa chỉ server'),
+          content: TextField(
+            controller: field,
+            keyboardType: TextInputType.url,
+            decoration: InputDecoration(
+              hintText: 'http://<IP>:8000',
+              errorText: fieldError,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final uri = HiraganaApi.parseServerUrl(field.text);
+                if (uri == null) {
+                  setDialog(() => fieldError = 'Nhập dạng http://<IP>:8000');
+                } else {
+                  Navigator.pop(context, uri);
+                }
+              },
+              child: const Text('Lưu'),
+            ),
+          ],
+        ),
+      ),
+    );
+    // No field.dispose(): the dialog's exit animation still reads it; GC reclaims it.
+    if (saved != null) {
+      setState(() {
+        widget.api.baseUrl = saved;
+        _error = null;
+      });
+    }
+  }
+
   void _clear() {
     _ink.clear();
     setState(() {
@@ -93,6 +139,11 @@ class _DrawScreenState extends State<DrawScreen> {
               tooltip: 'Xóa',
               onPressed: _clear,
               icon: const Icon(Icons.delete_outline, size: 18),
+            ),
+            IconButton(
+              tooltip: 'Địa chỉ server',
+              onPressed: _editServer,
+              icon: const Icon(Icons.dns_outlined, size: 18),
             ),
             const SizedBox(width: 12),
             Expanded(

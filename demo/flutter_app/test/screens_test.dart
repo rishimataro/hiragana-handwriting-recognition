@@ -124,6 +124,42 @@ void main() {
     expect(find.text('Các model đọc khác nhau'), findsOneWidget);
   });
 
+  testWidgets('sends requests to the server address typed in the app', (
+    tester,
+  ) async {
+    Uri? sentTo;
+    final api = HiraganaApi(
+      baseUrl: Uri.parse('http://localhost:8000'),
+      client: MockClient((request) async {
+        sentTo = request.url;
+        return http.Response(
+          jsonEncode({
+            'predictions': [pred('densenet121', 0, 'あ')],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }),
+    );
+    await pumpApp(tester, api);
+
+    await tester.tap(find.byTooltip('Địa chỉ server'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'không phải url');
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('http://<IP>:8000'), findsWidgets);
+
+    await tester.enterText(find.byType(TextField), ' http://192.168.1.5:8000 ');
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+
+    await drawStroke(tester);
+    await recognize(tester);
+    expect(sentTo, Uri.parse('http://192.168.1.5:8000/predict'));
+  });
+
   testWidgets('shows the server error in place of results', (tester) async {
     await pumpApp(
       tester,
