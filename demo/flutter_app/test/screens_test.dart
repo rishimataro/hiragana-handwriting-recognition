@@ -1,18 +1,11 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hiragana_demo/src/app.dart';
 import 'package:hiragana_demo/src/data/api_client.dart';
-import 'package:hiragana_demo/src/data/models.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-
-final report = OfficialReport.fromJson(
-  jsonDecode(File('assets/metrics/official_metrics.json').readAsStringSync())
-      as Map<String, dynamic>,
-);
 
 HiraganaApi apiReturning(http.Response response) => HiraganaApi(
   baseUrl: Uri.parse('http://localhost:8000'),
@@ -34,7 +27,7 @@ Future<void> pumpApp(WidgetTester tester, HiraganaApi api) async {
   tester.view.physicalSize = const Size(1280, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(HiraganaDemoApp(api: api, report: report));
+  await tester.pumpWidget(HiraganaDemoApp(api: api));
 }
 
 Future<void> drawStroke(WidgetTester tester) async {
@@ -80,10 +73,10 @@ void main() {
         http.Response(
           jsonEncode({
             'predictions': [
-              pred('densenet121', 0, 'あ'),
-              pred('resnet18', 0, 'あ'),
-              pred('mobilenetv3_small', 0, 'あ'),
               pred('vgg16', 0, 'あ'),
+              pred('mobilenetv3_small', 0, 'あ'),
+              pred('resnet18', 0, 'あ'),
+              pred('densenet121', 0, 'あ'),
             ],
           }),
           200,
@@ -99,6 +92,15 @@ void main() {
     expect(find.text('Cả 4 model cùng đọc là あ'), findsOneWidget);
     expect(find.text('MobileNetV3-Small'), findsWidgets);
     expect(find.textContaining('18.4 ms'), findsNWidgets(4));
+    // Cards follow the fixed model order, whatever order the server returns.
+    final names = ['DenseNet-121', 'ResNet-18', 'MobileNetV3-Small', 'VGG-16'];
+    final pos = [for (final n in names) tester.getTopLeft(find.text(n))];
+    final readingOrder = [...pos]
+      ..sort(
+        (a, b) => a.dy != b.dy ? a.dy.compareTo(b.dy) : a.dx.compareTo(b.dx),
+      );
+    expect(readingOrder, pos);
+    expect(find.text('So sánh'), findsNothing);
   });
 
   testWidgets('shows disagreement without the stamp', (tester) async {
@@ -138,29 +140,5 @@ void main() {
     await recognize(tester);
 
     expect(find.text('Ảnh trống'), findsOneWidget);
-  });
-
-  testWidgets('compare screen shows official numbers and gaps', (tester) async {
-    await pumpApp(tester, apiReturning(http.Response('{}', 200)));
-
-    await tester.tap(find.text('So sánh'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('99.63%'), findsWidgets);
-    expect(find.text('9'), findsWidgets);
-    expect(find.text('Chờ dữ liệu'), findsWidgets);
-    expect(find.textContaining('2.415'), findsWidgets);
-  });
-
-  testWidgets('provenance screen lists every run source', (tester) async {
-    await pumpApp(tester, apiReturning(http.Response('{}', 200)));
-
-    await tester.tap(find.text('Nguồn gốc'));
-    await tester.pumpAndSettle();
-
-    for (final m in report.models) {
-      expect(find.text(m.source), findsOneWidget, reason: m.key);
-    }
-    expect(find.textContaining(report.splitDigest), findsOneWidget);
   });
 }

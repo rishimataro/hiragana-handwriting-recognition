@@ -60,8 +60,8 @@ Flutter app (web/Android)
    - top-5 kèm điểm softmax, ghi rõ “điểm softmax, chưa hiệu chỉnh”;
    - thời gian suy luận server-side, CPU, batch 1;
    - huy hiệu “đồng thuận” khi cả 4 model cùng top-1.
-3. **Bảng so sánh chỉ số chính thức** lấy từ frozen artifacts: Accuracy, Macro P/R/F1, số lỗi / 2.415, params, kích thước weights, median latency T4, peak CUDA memory. Có biểu đồ cột cho Accuracy/F1 và biểu đồ phân tán Accuracy theo latency, kích thước điểm theo params.
-4. **Trang nguồn gốc:** dataset `etl7-hiragana46-clean-v1`, split digest, run ID, epoch checkpoint, commit nguồn; nêu rõ phạm vi “một ký tự / ảnh”.
+
+Cập nhật 2026-12-19: bảng chỉ số chính thức và trang nguồn gốc đã bỏ khỏi app vì không phù hợp để báo cáo; số liệu chính thức chỉ trình bày trong báo cáo của từng model. App chỉ còn màn Vẽ và nhận dạng.
 
 ### Mở rộng (nếu còn thời gian)
 
@@ -123,7 +123,7 @@ Server giới hạn kích thước ảnh (ví dụ 2 MB) và định dạng, kh�
 
 1. INT-02 predictor merge vào develop (dependency bắt buộc).
 2. `demo/server`: `/health`, `/labels`, `/models`, `/predict` + tests; export weights-only của 4 model.
-3. `demo/flutter_app`: màn hình Vẽ và nhận dạng, So sánh, Nguồn gốc; widget tests.
+3. `demo/flutter_app`: màn hình Vẽ và nhận dạng; widget tests.
 4. Deploy server và web; smoke E2E 4 model; cập nhật FINAL-04.
 5. Mở rộng: chi tiết model, luyện viết, on-device MobileNetV3.
 

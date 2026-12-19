@@ -154,11 +154,3 @@ class PaperCard extends StatelessWidget {
     child: child,
   );
 }
-
-String percent(double ratio) => '${(ratio * 100).toStringAsFixed(2)}%';
-
-/// Vietnamese thousands separator: 2415 -> 2.415.
-String grouped(int value) => value.toString().replaceAllMapped(
-  RegExp(r'\B(?=(\d{3})+(?!\d))'),
-  (_) => '.',
-);

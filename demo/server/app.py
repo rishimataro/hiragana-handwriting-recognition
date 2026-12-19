@@ -20,7 +20,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, UnidentifiedImageError
 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
-MODEL_KEYS = ("densenet121", "resnet18", "mobilenetv3_small", "vgg16")
+# vgg16 left out until TV02 finishes the model.
+MODEL_KEYS = ("densenet121", "resnet18", "mobilenetv3_small")
 
 _KANA = (
     "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん"
@@ -85,7 +86,10 @@ def create_app(predictors: dict[str, Predictor]) -> FastAPI:
         results = []
         for key in keys:
             start = time.perf_counter()
-            ranked = predictors[key].predict(picture, top_k)
+            try:
+                ranked = predictors[key].predict(picture, top_k)
+            except ValueError as exc:  # INT-02 rejects images it cannot preprocess
+                raise HTTPException(422, f"Ảnh không dùng được: {exc}") from exc
             latency_ms = (time.perf_counter() - start) * 1000
             best = ranked[0]
             results.append(
