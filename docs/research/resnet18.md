@@ -183,29 +183,32 @@ Tất cả các thí nghiệm sử dụng `etl7-hiragana46-clean-v1`, `seed=42`,
 - **Kết quả `tv-parity-check` trên Colab (`PASS`):** Cả Custom và TorchVision (`weights_mode="none"`, `weights_arg=null`, `has_softmax=false`) đều có `11,200,110` tham số (`trainable=11,200,110`, `non_trainable=0`), logits shape `(2, 46)`, và `parameter_shapes_match=true`.
 - **Khác biệt khởi tạo classifier (`fc`):** Custom khởi tạo `fc` bằng `normal_(0, 0.01)` và `bias=0`; bản TorchVision sau `_replace_classification_head` dùng khởi tạo mặc định của `nn.Linear` (`kaiming_uniform_`), đồng thời việc khởi tạo head 1000 lớp trước khi thay thế tiêu thụ thêm trạng thái RNG. Do đó, khớp số lượng/kích thước tham số **không** đồng nghĩa hai mô hình có cùng giá trị trọng số ban đầu hay dự đoán giống nhau.
 
-### 16.3. Kết quả Training & Validation (`tv-scratch-exp03`)
+### 16.3. Kết quả Training & Validation (`tv-scratch-exp03` — từ `history.csv`)
 
 - **Run ID:** `resnet18_etl7-hiragana46-clean-v1_tv-scratch-exp03_s42_20261219-0531`
 - **Trạng thái:** `completed` | **Stop reason:** `early_stop` (`last_epoch=9` / `max_epochs=30`)
-- **Best checkpoint:** `best.pt` tại **`epoch=4`** (`best_val_loss=0.05488267285945993`, `val_accuracy=98.4265%`). *(Epoch 8 đạt `val_accuracy=98.7992%` nhưng `val_loss=0.0576 > 0.0549`, nên không chọn epoch 8 theo quy ước `min val_loss`.)*
+- **Best checkpoint:** `best.pt` tại **`epoch=4`** (`best_val_loss=0.054883`, `val_accuracy=98.4265%`). *(Epoch 8 đạt `val_accuracy=98.7992%` nhưng `val_loss=0.057553 > 0.054883`, nên không chọn epoch 8 theo quy ước `min val_loss`.)*
+- **Tổng thời gian epoch (`history.csv`):** `186.5581 s` (`9` epoch, trung bình `20.7287 s/epoch`; không bao gồm toàn bộ overhead của runtime và thao tác lưu checkpoint).
 
-| Epoch | Train Loss | Train Accuracy | Val Loss | Val Accuracy |
-|---:|---:|---:|---:|---:|
-| 1 | 0.5431 | 87.44% | 0.1342 | 95.86% |
-| 2 | 0.0865 | 97.71% | 0.1844 | 94.74% |
-| 3 | 0.0584 | 98.37% | 0.0938 | 97.47% |
-| **4** | **0.0418** | **98.87%** | **0.0549** | **98.43%** |
-| 5 | 0.0328 | 98.92% | 0.0859 | 97.43% |
-| 6 | 0.0419 | 98.89% | 0.1583 | 95.45% |
-| 7 | 0.0296 | 99.16% | 0.0574 | 98.22% |
-| 8 | 0.0123 | 99.67% | 0.0576 | 98.80% |
-| 9 | 0.0225 | 99.37% | 0.0623 | 98.47% |
+| Epoch | Train Loss | Train Accuracy | Val Loss | Val Accuracy | LR | Epoch Seconds |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.543094 | 87.4445% | 0.134166 | 95.8592% | 0.0003 | 41.3057 |
+| 2 | 0.086516 | 97.7107% | 0.184399 | 94.7412% | 0.0003 | 16.7519 |
+| 3 | 0.058393 | 98.3673% | 0.093821 | 97.4741% | 0.0003 | 18.3135 |
+| **4** | **0.041821** | **98.8731%** | **0.054883** | **98.4265%** | **0.0003** | **17.7563** |
+| 5 | 0.032757 | 98.9175% | 0.085865 | 97.4327% | 0.0003 | 18.3189 |
+| 6 | 0.041927 | 98.8909% | 0.158278 | 95.4451% | 0.0003 | 19.7410 |
+| 7 | 0.029639 | 99.1571% | 0.057406 | 98.2195% | 0.0003 | 18.3141 |
+| 8 | 0.012347 | 99.6717% | 0.057553 | 98.7992% | 0.0003 | 18.5412 |
+| 9 | 0.022531 | 99.3700% | 0.062311 | 98.4679% | 0.0003 | 17.5155 |
 
-*(Các số liệu từng epoch trên lấy từ stdout Colab đã làm tròn 4 chữ số thập phân; chưa đọc trực tiếp `history.csv` từ Drive nên không tự ghi cột `epoch_seconds`.)*
-
-### 16.4. Kết quả Final Test & Phân tích lỗi (`best.pt` epoch `4`, `2,415` ảnh `test`)
+### 16.4. Kết quả Final Test, Benchmark & Phân tích lỗi (`best.pt` epoch `4`, `2,415` ảnh `test`)
 
 - **Test metrics (`ratio_0_1`):** `accuracy=0.9805383022774327` (`98.0538%`, `2,368` đúng, `47` sai), `macro_precision=0.9811726682193348` (`98.1173%`), `macro_recall=0.9805010412065376` (`98.0501%`), `macro_f1=0.9805265905037688` (`98.0527%`).
+- **Benchmark suy luận (`benchmark.json`, Tesla T4, `FP32`, `batch_size=32`, `input_shape=[32, 3, 64, 64]`, `warmup=10`, `timed=50`, `cuda_synchronized=true`, `forward_pass_only_excludes_preprocessing`, `measured_at_utc=2026-12-19T05:40:46.043796+00:00`):**
+  - `checkpoint_file_bytes`: `134,549,843` B (`128.3167 MiB`) | `weights_only_bytes`: `44,879,115` B (`42.8001 MiB`)
+  - `median_ms`: `7.3290` | `mean_ms`: `6.1796` | `min_ms`: `4.0317` | `p95_ms`: `7.8408` ms/batch
+  - `median_ms_per_sample`: `0.2290` ms | `throughput_samples_per_sec`: `4366.22` samples/s | `peak_cuda_memory_mb`: `71.5894` MiB
 - **Các cặp nhầm lẫn tiêu biểu (`confused_pairs.csv`):** `と (to) → て (te)` (`3`), `き (ki) → さ (sa)` (`2`), `さ (sa) → こ (ko)` (`2`), `ひ (hi) → か (ka)` (`2`), `む (mu) → お (o)` (`2`), `る (ru) → ろ (ro)` (`2`). Các cặp này đều có phần thân cong hoặc nét cắt tương đồng khi viết tay biến thiên, nhưng chưa có bằng chứng từ feature maps trung gian nên không khẳng định nguyên nhân nội tại của từng lỗi.
 
 ### 16.5. Bảng so sánh Custom vs TorchVision Library
@@ -215,20 +218,24 @@ Tất cả các thí nghiệm sử dụng `etl7-hiragana46-clean-v1`, `seed=42`,
 | Run ID | `resnet18_etl7-hiragana46-clean-v1_lr-0p0003-aug_s42_20261217-1852` | `resnet18_etl7-hiragana46-clean-v1_tv-scratch-exp03_s42_20261219-0531` |
 | Weights mode | `none` | `none` |
 | Parameters | `11,200,110` | `11,200,110` |
-| Weights-only size (`MiB`, `bytes / 1024²`) | `42.80` | `42.80` |
+| Checkpoint / Weights-only size (`MiB`) | `128.3167` / `42.8001` | `128.3167` / `42.8001` |
 | Max epochs / Epochs trained / Best epoch | `30` / `23` / `18` | `30` / `9` / `4` |
+| Tổng `epoch_seconds` / Trung bình mỗi epoch | `454.9538 s` / `19.7806 s/ep` | `186.5581 s` / `20.7287 s/ep` |
 | Best validation loss | `0.019498` | `0.054883` |
 | Validation accuracy at best epoch | `99.5859%` | `98.4265%` |
 | Test Accuracy | `99.2961%` | `98.0538%` |
 | Macro Precision / Recall / F1 | `99.3094%` / `99.2925%` / `99.2943%` | `98.1173%` / `98.0501%` / `98.0527%` |
 | Correct / Incorrect predictions | `2,398` / `17` | `2,368` / `47` |
-| Median latency (`ms/batch`, `custom_vs_library.md`) | `3.47` | `7.33` |
+| Latency `median` / `mean` / `p95` (`ms/batch`) | `3.4659` / `4.8196` / `7.1652` | `7.3290` / `6.1796` / `7.8408` |
+| `median_ms_per_sample` / `throughput` (`samples/s`) | `0.1083` / `9232.69` | `0.2290` / `4366.22` |
+| `peak_cuda_memory_mb` (forward-only, `MiB`) | `70.7769` | `71.5894` |
 
 - **Tổng hợp từ `custom_vs_library.md`:** `comparison_type=scratch_custom_vs_library`, `strictly_comparable_under_scratch_contract=True`; **Delta (`Library − Custom`):** Accuracy `-1.24 pp`, Macro F1 `-1.24 pp`, Errors `+30` (Custom giảm khoảng `63.83%` số lỗi so với Library trong lần chạy này).
-- **Artifacts trên Drive nhóm:** Checkpoints/logs tại `artifacts/resnet18_torchvision/`; báo cáo và hình đánh giá (`metrics.json`, `per_class_metrics.csv`, `confusion_matrix.{csv,json,png}`, `confused_pairs.csv`, `misclassified_samples.csv`, `error_gallery.png`, `benchmark.json`, `custom_vs_library.{json,md}`) tại `artifacts/metrics/resnet18_torchvision_none_test/`. *(Chưa đọc trực tiếp `benchmark.json` của Library trên Drive nên chưa ghi thêm `mean_ms`, `p95_ms`, `throughput` hoặc `peak_cuda_memory_mb` của Library.)*
+- **Artifacts trên Drive nhóm:** Checkpoints/logs tại `artifacts/resnet18_torchvision/`; báo cáo và hình đánh giá (`metrics.json`, `per_class_metrics.csv`, `confusion_matrix.{csv,json,png}`, `confused_pairs.csv`, `misclassified_samples.csv`, `error_gallery.png`, `benchmark.json`, `custom_vs_library.{json,md}`) tại `artifacts/metrics/resnet18_torchvision_none_test/`.
 
 ### 16.6. Nhận xét & Giới hạn thực nghiệm
 
 - ResNet-18 Custom đạt Test Accuracy cao hơn khoảng `1.24` điểm phần trăm so với TorchVision Library trong điều kiện thực nghiệm hiện tại, cho thấy phiên bản tự triển khai hoạt động hiệu quả và đạt architecture parity về cấu trúc đã kiểm tra.
-- Sự khác biệt về kết quả có thể liên quan đến khởi tạo trọng số (lớp `fc` và trạng thái RNG), quỹ đạo tối ưu và việc early stopping dừng bản Library ở epoch `9` (so với `23` của Custom); hiện chưa đủ bằng chứng để xác định yếu tố nào là nguyên nhân trực tiếp.
-- Do mới thực nghiệm với một seed (`seed=42`), không kết luận Custom luôn vượt trội hơn Library, và không quy kết khác biệt latency (`3.47` vs `7.33 ms/batch`) do chất lượng code triển khai khi chưa kiểm soát biến động benchmark giữa các phiên Colab khác nhau.
+- Về thời gian huấn luyện (`epoch_seconds` trong `history.csv`), Custom có tổng `454.9538 s` trên `23` epoch (`19.7806 s/epoch`), còn Library có tổng `186.5581 s` trên `9` epoch (`20.7287 s/epoch`). Không kết luận Library huấn luyện nhanh hơn chỉ dựa trên tổng thời gian khi số epoch chạy khác nhau (`9` vs `23`).
+- Sự khác biệt về độ chính xác có thể liên quan đến khởi tạo trọng số (lớp `fc` và trạng thái RNG), quỹ đạo tối ưu và việc early stopping dừng bản Library ở epoch `9` (so với `23` của Custom); hiện chưa đủ bằng chứng để xác định yếu tố nào là nguyên nhân trực tiếp.
+- Do mới thực nghiệm với một seed (`seed=42`), không kết luận Custom luôn vượt trội hơn Library, và không quy kết khác biệt inference latency (`3.4659` vs `7.3290 ms/batch` median) do chất lượng kiến trúc hay implementation khi chưa thực hiện benchmark lặp lại có kiểm soát giữa các phiên Colab.
