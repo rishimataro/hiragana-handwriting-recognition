@@ -1,4 +1,4 @@
-# EXP-04 (Selected for VGG-16): AdamW + CosineAnnealingLR (lr=0.0003, wd=0.0005, aug=off)
+# EXP-04 (Selected for VGG-16 by lowest val_loss=0.019021 on Colab T4): AdamW + CosineAnnealingLR (lr=0.0003, wd=0.0005, aug=off)
 training:
   learning_rate: 0.0003
   optimizer:
