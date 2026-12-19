@@ -34,8 +34,19 @@ class HiraganaApi {
     ),
   );
 
-  final Uri baseUrl;
+  /// Changeable at runtime: one shared APK talks to each member's own laptop.
+  Uri baseUrl;
   final http.Client _client;
+
+  /// Parses a user-typed server address; null unless it is http(s) with a host.
+  static Uri? parseServerUrl(String text) {
+    final uri = Uri.tryParse(text.trim());
+    final ok =
+        uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty;
+    return ok ? uri : null;
+  }
 
   Future<List<ModelPrediction>> predict(
     Uint8List png, {
