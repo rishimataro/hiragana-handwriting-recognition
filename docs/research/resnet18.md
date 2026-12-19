@@ -168,3 +168,14 @@ Tất cả các thí nghiệm sử dụng `etl7-hiragana46-clean-v1`, `seed=42`,
   - `model_key`: `resnet18` | `checkpoint_epoch`: `18` | `num_classes`: `46` | `output_shape`: `[1, 46]` | `logits_finite`: `true`.
   - Forward trong `model.eval()` + `torch.inference_mode()` trên 1 ảnh `train` (`sample_index=0`): `true_label=0 (あ)` → `predicted_label=0 (あ, romaji=a)`.
 - **Tái lập & trạng thái bàn giao:** Sử dụng `notebooks/resnet18_final.py` (`export_resnet18_handoff` idempotent, `verify_resnet18_reload_and_train_inference`) trong [notebooks/models/03_resnet18.ipynb](../../notebooks/models/03_resnet18.ipynb). Quyền truy cập Drive nhóm của các thành viên nhận bàn giao (`@rishimataro`, `@Mintori09`, `@TruyenThanhhhh`) đang chờ xác nhận chéo trước khi đóng issue `#25`.
+
+## 16. Đối chứng ResNet-18 Custom vs TorchVision Library (`torchvision.models.resnet18`)
+
+- **Cơ sở hạ tầng dùng chung:** Sử dụng `src/models/library_models.py` (`build_library_model("resnet18", num_classes=46, weights_mode="none")`), `scripts/train_library.py`, `scripts/evaluate_library.py` và hướng dẫn [docs/LIBRARY_COMPARISON_GUIDE.md](../LIBRARY_COMPARISON_GUIDE.md).
+- **Notebook Colab:** [notebooks/models/03b_resnet18_torchvision.ipynb](../../notebooks/models/03b_resnet18_torchvision.ipynb) (chế độ `--weights-mode none`, train from scratch, không dùng pretrained).
+- **So sánh kiến trúc & khởi tạo trọng số:**
+  - Cả hai bản đều dùng stem `7×7 stride=2` + `MaxPool 3×3 stride=2`, 4 stages `BasicBlock` `[2, 2, 2, 2]`, `AdaptiveAvgPool2d((1, 1))`, classifier `Linear(512, 46)`, không có `Softmax` trong `forward()`, và đều dùng `Conv2d` Kaiming `fan_out` + `BatchNorm2d(weight=1, bias=0)`.
+  - Khác biệt nhỏ ở lớp `fc` cuối: bản Custom khởi tạo `normal_(0, 0.01)` / bias `0`, còn bản TorchVision sau `_replace_classification_head` giữ khởi tạo mặc định của `nn.Linear` (`kaiming_uniform_`).
+- **Cấu hình đối chứng công bằng (`EXP-03`):** Dùng chung `etl7-hiragana46-clean-v1` (`11,270 / 2,415 / 2,415`), `seed=42`, `batch_size=32`, `epochs=30`, `Adam lr=0.0003`, `weight_decay=0.0`, `CrossEntropyLoss`, `patience=5`, train-only augmentation (`experiments/configs/resnet18_exp03_aug.yaml`), đối chiếu với run Custom tối ưu `resnet18_etl7-hiragana46-clean-v1_lr-0p0003-aug_s42_20261217-1852` (`99.2961%`, `17` lỗi).
+- **Đường dẫn tách riêng trên Drive nhóm:** Checkpoints/logs tại `artifacts/resnet18_torchvision/`; kết quả đánh giá và bảng `custom_vs_library.{json,md}` tại `artifacts/metrics/resnet18_torchvision_none_test/`.
+- **Trạng thái thực nghiệm trên Colab T4:** **PENDING** (chưa chạy train/eval Library trên Colab).
