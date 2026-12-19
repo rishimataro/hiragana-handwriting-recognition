@@ -96,6 +96,16 @@ def test_predict_rejects_oversized_upload(client) -> None:
     assert res.status_code == 413
 
 
+def test_predict_turns_predictor_rejection_into_422() -> None:
+    class Rejecting:
+        def predict(self, image, top_k):
+            raise ValueError("dynamic range too low")
+
+    res = post(TestClient(create_app({"vgg16": Rejecting()})), png())
+    assert res.status_code == 422
+    assert res.json()["detail"] == "Ảnh không dùng được: dynamic range too low"
+
+
 def test_predict_without_models_is_unavailable() -> None:
     res = post(TestClient(create_app({})), png())
     assert res.status_code == 503
