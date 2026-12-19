@@ -126,6 +126,40 @@ Tất cả các run dùng chung dataset **`etl7-hiragana46-clean-v1`** (`11,270`
 
 Chỉ có **1 cặp** lặp lại 2 lần (`き → を`, `2/52 = 3.85%`, chiếm `8.70%` tổng lỗi); 21 lỗi còn lại là các cặp đơn lẻ (1 lần mỗi cặp), cho thấy lỗi phân tán đều và không có điểm mù hệ thống giữa cặp ký tự cụ thể.
 
+## Đối chứng với thư viện chuẩn (`torchvision.models.vgg16_bn`, `weights=None`)
+
+Theo [docs/LIBRARY_COMPARISON_GUIDE.md](../LIBRARY_COMPARISON_GUIDE.md), TV02 chạy thêm đối chứng **`torchvision.models.vgg16_bn`** khởi tạo ngẫu nhiên (`weights=None`, tuân thủ 100% hợp đồng scratch-only) bằng cùng `experiments/configs/vgg16_exp04_adamw_cosine.yaml`, cùng split `etl7-hiragana46-clean-v1` (`split_digest_sha256: e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2`), cùng `seed=42`, cùng Tesla T4 (`PyTorch 2.14.1+cu130`, `torchvision 0.29.1+cu130`), nguồn code `4e36575` (`main`).
+
+Notebook tái lập: [04b_vgg16_torchvision.ipynb](../../notebooks/models/04b_vgg16_torchvision.ipynb).
+
+### Thông tin run thư viện
+
+- **Run ID:** `vgg16_etl7-hiragana46-clean-v1_tv-scratch-exp04_s42_20261219-0814`
+- **Stop reason:** `early_stop` tại epoch `23` (`best_epoch=18`, `best_val_loss=0.019144`, `val_acc@best_epoch=99.59%`, max `val_acc=99.67%` tại epoch 23)
+- **Thời gian huấn luyện (Colab T4):** ~40 phút (`23` epoch; bản `vgg16_bn` chuẩn chậm hơn đáng kể do classifier `7×7×512 → 4096 → 4096`)
+- **Artifacts local (gitignored):** `artifacts/metrics/vgg16_torchvision_none_test/` (`custom_vs_library.md`, `custom_vs_library.json`, `metrics.json`, `benchmark.json`, `confusion_matrix.png`, `error_gallery.png`, `confused_pairs.csv`) và `artifacts/logs/vgg16_etl7-hiragana46-clean-v1_tv-scratch-exp04_s42_20261219-0814/` (`history.csv`, `run_metadata.json`, `resolved_config.yaml`, `train.log`).
+
+### Bảng so sánh Custom vs TorchVision (`test`, `N=2,415`, 46 lớp)
+
+| Chỉ số | Custom (`vgg16_bn_compact`) | TorchVision (`vgg16_bn`, `weights=None`) | Chênh lệch (`Library − Custom`) |
+| :--- | ---: | ---: | :--- |
+| **Run ID** | `vgg16_exp04_adamw_cosine_s42` | `vgg16_etl7-hiragana46-clean-v1_tv-scratch-exp04_s42_20261219-0814` | — |
+| **Accuracy** | `0.990476` (`99.05%`) | **`0.992961` (`99.30%`)** | **`+0.25` pp** (`+0.2484`) |
+| **Macro Precision** | `0.990677` (`99.07%`) | **`0.993155` (`99.32%`)** | `+0.25` pp |
+| **Macro Recall** | `0.990456` (`99.05%`) | **`0.992964` (`99.30%`)** | `+0.25` pp |
+| **Macro F1** | `0.990470` (`99.05%`) | **`0.992973` (`99.30%`)** | **`+0.25` pp** (`+0.2503`) |
+| **Số mẫu sai** | `23 / 2,415` (`0.95%`) | **`17 / 2,415` (`0.70%`)** | **`−6` lỗi** |
+| **Tổng tham số** | **`15,791,598`** | `134,457,454` | **`+118,665,856` (~8.51×)** |
+| **Weights-only (`state_dict`)** | **`60.30 MB`** | `512.98 MB` | **`+452.68 MB` (~8.51×)** |
+| **Median latency (`bs=32`, T4)** | **`15.35 ms`** | `19.48 ms` | **`+4.13 ms` (+26.9%)** |
+| **Peak CUDA memory (`bs=32`, T4)** | **`280.34 MiB`** | `732.52 MiB` | **`+452.17 MiB` (~2.61×)** |
+
+### Phân tích đánh đổi & lỗi
+
+- **Lý do chênh lệch lớn về kích thước:** Cả hai đều bật `BatchNorm2d` sau mỗi `Conv3×3`, nhưng `torchvision.models.vgg16_bn` giữ classifier gốc ImageNet `AdaptiveAvgPool2d((7, 7)) → 25,088 → 4,096 → 4,096 → 46`, trong khi bản tự dựng `vgg16_bn_compact` dùng `AdaptiveAvgPool2d((2, 2)) → 2,048 → 512 → 46` phù hợp hơn với ảnh đầu vào `64×64`.
+- **Hiệu quả thực tế:** Bản `torchvision` chỉ giảm thêm `6` lỗi trên `2,415` ảnh (`+0.25` pp Accuracy/Macro F1) nhưng phải trả giá bằng **~8.51×** tham số, **~8.51×** dung lượng weights, **~2.61×** peak VRAM và **+26.9%** latency suy luận. Do đó `vgg16_bn_compact` vẫn là lựa chọn cân bằng hơn nhiều khi triển khai thực tế, còn `vgg16_bn` của `torchvision` đóng vai trò đối chứng học thuật chuẩn xác.
+- **Top cặp nhầm (`torchvision`, trên `17` lỗi):** chỉ có `1` cặp lặp lại `2` lần (`の → め`, `2/52 = 3.85%`); `15` lỗi còn lại phân tán đơn lẻ (mỗi cặp `1` lần).
+
 ## Checklist trước bảo vệ cuối kỳ
 
 - [x] Kiến trúc `vgg16_bn_compact` train from scratch (`weights=None`), **8/8 `tests/test_vgg16.py` PASSED** trên Colab T4.
