@@ -1,8 +1,8 @@
 # ENV-03 — Bằng chứng môi trường của nhóm
 
-Ngày đối chiếu: **15/12/2026 (Asia/Saigon)**. Task [#65](https://github.com/rishimataro/hiragana-handwriting-recognition/issues/65), owner ALL: TV01, TV02, TV03, TV04. Báo cáo này tổng hợp bằng chứng đã có, không thay cho xác nhận độc lập của mỗi người trên runtime mới.
+Ngày đối chiếu: **19/12/2026 (Asia/Saigon)**, base tài liệu `develop` `13cb1cd`. Task [#65](https://github.com/rishimataro/hiragana-handwriting-recognition/issues/65), owner ALL: TV01, TV02, TV03, TV04. Báo cáo tổng hợp bằng chứng đã có trong repo và artifact local; không thay cho xác nhận của từng người trên runtime của họ. Issue #65 chưa có comment nào tại thời điểm đối chiếu.
 
-**Trạng thái: chưa đủ điều kiện nghiệm thu ENV-03.** Có bằng chứng Colab T4 thực tế của TV04 và báo cáo lịch sử TV03; chưa có đủ bốn log preflight trên một base commit được nhóm xác nhận. Không chạy lại EDA, full training hoặc final test để hoàn thiện task này.
+**Trạng thái: chưa đủ điều kiện nghiệm thu ENV-03.** TV02 đã tự báo cáo Pass; TV03 và TV04 có output Colab T4 thật nhưng chưa có preflight ENV-03 riêng; TV01 chỉ có provenance trong artifact. Bốn nguồn dùng bốn commit khác nhau, chưa có common base được nhóm thống nhất (AC 1). Không chạy lại EDA, training hoặc final test để hoàn thiện task này.
 
 ## Cách đọc trạng thái
 
@@ -13,14 +13,16 @@ Ngày đối chiếu: **15/12/2026 (Asia/Saigon)**. Task [#65](https://github.co
 
 ## Bảng bốn thành viên
 
-| Owner | Source/runtime được ghi nhận | CPU/import/contract | GPU | Storage và Git | Trạng thái nghiệm thu ENV-03 |
+| Owner | Nguồn và runtime | Import / CPU preflight / contract | GPU | Storage (đọc/ghi artifact) | Trạng thái ENV-03 |
 |---|---|---|---|---|---|
-| TV01 `nguyenthuylinh05` | Chưa có log độc lập trong bộ bàn giao local | Pending | Pending, chưa có bằng chứng quota/device | Pending | Pending; cần log của chính TV01 |
-| TV02 `Mintori09` | Có PR VGG-03 #117 và VGG-04 #119 đang mở; chưa đối chiếu output runtime trong phạm vi báo cáo này | Pending | Pending; sự tồn tại PR không thay cho preflight | Pending | Pending; cần log của chính TV02 |
-| TV03 `TruyenThanhhhh` | [Research DenseNet](research/densenet121.md) ghi Python 3.13.18, torch 2.14.1+cu130, torchvision 0.29.1+cu130, CUDA 13.0; notebook local không có outputs | Lịch sử: báo cáo 47 tests pass; chưa có log CPU preflight riêng ở common base | Lịch sử: Tesla T4, train/test/benchmark đã được báo cáo | Lịch sử: có artifact paths; chưa có probe ghi/đọc nhỏ và xác nhận độc lập trong bộ local | Partial; không đánh dấu toàn bộ Pass |
-| TV04 `rishimataro` | [Notebook MobileNetV3](../notebooks/models/06_mobilenetv3.ipynb), setup EXP-07: source `62c6122`, working tree CLEAN; Python 3.13.18, torch 2.14.1+cu130, torchvision 0.29.1+cu130, CUDA 13.0 | Đã thấy reload eval-forward CPU trên ảnh train ở notebook; lịch sử 50 tests/model profile tại `98c5d17`. Chưa có synthetic CPU forward/backward riêng trong log ENV-03 của common base | Đã xác minh output Tesla T4 14.56 GB ở setup, training/benchmark thực tế; không bảo đảm quota cho runtime sau | Đã thấy mount Drive, đọc cache, lưu run và reload checkpoint đúng hash; chưa có log probe file nhỏ riêng. Checkout code nằm SSD `/content`, artifacts trên Drive | Partial; phần chứng cứ đã có, còn log ENV-03 độc lập/base thống nhất |
+| TV01 `nguyenthuylinh05` | Không có log runtime: [notebook ResNet-18](../notebooks/models/03_resnet18.ipynb) được commit không có output. Provenance trong artifact `artifacts/metrics/resnet18_final_test/`: `metrics.json` ghi Python 3.13.18, torch 2.14.1+cu130, Tesla T4, `source_commit` `b5894e9`; `handoff_bundle.json` ghi `80b2498` | Pending: không có log import/CPU preflight | Lịch sử: artifact evaluation ghi Tesla T4; không phải preflight | Lịch sử: artifact và `frozen_run.json` tồn tại; chưa có probe ghi/đọc | **Pending**, cần log của chính TV01 |
+| TV02 `Mintori09` | [docs/tasks/ENV-03.md](tasks/ENV-03.md) (tự báo cáo, base `49b7380`): Colab, Tesla T4 15.360 MiB, Python 3.13.18 | Tự báo cáo Pass qua `scripts/train.py` và contract 46 lớp; **không ghi phiên bản torch/torchvision**, không có CPU preflight riêng | Tự báo cáo Pass: `device=cuda`, T4 | Gián tiếp: train/evaluate ghi được artifact; không có probe riêng | **Partial**: TV02 tự xác nhận Pass, thiếu phiên bản torch/torchvision, CPU preflight và log gốc |
+| TV03 `TruyenThanhhhh` | [Notebook DenseNet-121](../notebooks/models/05_densenet121.ipynb) (output thật, #145): Python 3.13.18, torch 2.14.1+cu130, torchvision 0.29.1+cu130, CUDA 13.0, commit `c13a85f`, working tree CLEAN. Cell kế tiếp `git checkout main && git pull`, nên các cell sau có thể chạy trên commit mới hơn | Pass trên runtime đó: 47 test (`test_densenet121`, `test_training`, `test_checkpoint`) pass, gồm forward/backward; contract `label_dtype torch.int64`. Chưa có CPU smoke riêng | Pass: Tesla T4 14,56 GB, smoke run `device=cuda`, peak 490 MB | Pass gián tiếp: mount Drive nhóm, ghi `environment_setup_densenet121.json`, ghi checkpoint/log trên Drive và đọc lại history; không có probe file nhỏ riêng | **Partial**: đủ bằng chứng runtime; thiếu common base và TV03 xác nhận dòng này |
+| TV04 `rishimataro` | [Notebook MobileNetV3](../notebooks/models/06_mobilenetv3.ipynb), setup EXP-07: commit `62c6122`, CLEAN; Python 3.13.18, torch 2.14.1+cu130, torchvision 0.29.1+cu130, CUDA 13.0 | Reload eval-forward CPU trên ảnh train; lịch sử 50 test/model profile tại `98c5d17`. Chưa có CPU smoke tổng hợp riêng | Pass: Tesla T4 14,56 GB, training/benchmark thật; không bảo đảm quota cho runtime sau | Pass gián tiếp: mount Drive, đọc cache, lưu run và reload checkpoint đúng hash; chưa có probe file nhỏ riêng | **Partial**: thiếu log ENV-03 riêng trên common base |
 
-Nguồn notebook `(5)` và artifacts EXP-07 mới đã được đọc ở local; cập nhật outputs EXP-07 chưa được đưa vào commit tài liệu ENV-03. Link notebook trong báo cáo dẫn tới vị trí mã nguồn; không mặc định mọi output local đã xuất bản trên base branch.
+Bốn commit khác nhau (`b5894e9`/`80b2498`, `49b7380`, `c13a85f`, `62c6122`): chưa đáp ứng điều kiện "cùng base commit đã thống nhất" của checklist. Các nguồn trên đều dùng cùng phiên bản Python 3.13.18 và Tesla T4; ba nguồn ghi được phiên bản torch đều là 2.14.1+cu130.
+
+Output EXP-07 của notebook MobileNetV3 đã được commit (#136). Output DenseNet-121 đã được commit (#145).
 
 Không có `environment_setup*.json` hoặc `*preflight*.json` ở cấp đầu `artifacts/logs/` trong bộ local đã kiểm tra. Notebook TV04 ghi đã lưu `artifacts/logs/environment_setup_mobilenetv3.json` trên Drive; chưa nhận bản JSON đó để đối chiếu độc lập. Điều này không có nghĩa là file trên Drive bị mất.
 
@@ -79,12 +81,12 @@ python -m pytest tests/test_models.py tests/test_mobilenetv3.py -v
 
 ## Blocker và bước tiếp theo
 
-| Hạng mục | Owner xử lý/xác nhận | Bằng chứng còn cần |
+| Hạng mục | Owner | Bằng chứng còn thiếu |
 |---|---|---|
-| Common base và workflow storage | Nhóm, TV01/TV03 theo ENV-01/02 | SHA được thống nhất, runtime logs trên SHA đó; issues #63/#64 vẫn OPEN khi kiểm tra |
-| Preflight TV01 | TV01 | CPU/import/contract, GPU availability, artifact write/read; không giả định registry/ResNet đã xong khi #17 còn OPEN |
-| Preflight TV02 | TV02 | Log runtime riêng; PR VGG #117/#119 chưa thay xác nhận ENV-03 |
-| Preflight TV03 | TV03 | Environment/preflight JSON độc lập, không chỉ prose research lịch sử |
-| Bổ sung preflight TV04 | TV04 | Environment JSON từ Drive, synthetic CPU/GPU smoke và probe JSON nhỏ trên common base |
+| Common base | Cả nhóm (ENV-01 #63, ENV-02 #64 vẫn OPEN) | Thống nhất một SHA, ví dụ `develop` hiện tại; mỗi người chạy preflight trên SHA đó |
+| Preflight TV01 | TV01 | Toàn bộ: environment JSON (commit, dirty, Python/torch/torchvision/CUDA), import + CPU smoke, GPU hoặc Not available, probe ghi/đọc JSON nhỏ trên Drive |
+| Preflight TV02 | TV02 | Phiên bản torch/torchvision, CPU smoke riêng, probe ghi/đọc và log gốc (stdout hoặc JSON) cho báo cáo tự xác nhận trong `docs/tasks/ENV-03.md` |
+| Preflight TV03 | TV03 | Xác nhận dòng của mình; CPU smoke và probe ghi/đọc riêng trên common base; ghi rõ commit sau `git pull main` |
+| Preflight TV04 | TV04 | `environment_setup_mobilenetv3.json` từ Drive, CPU/GPU smoke tổng hợp và probe JSON nhỏ trên common base |
 
-FINAL-05 (#59) còn dependency FINAL-02/03/04 (#56–#58) OPEN; integration/inference chưa hoàn chỉnh. Không đánh dấu FINAL-05/06/07/08 hoặc ENV-03 Done chỉ từ hai model đã train. Chưa chạy môi trường của ba owner khác, không tự đóng issue/đổi Project/deadline hoặc merge vào main.
+Không đánh dấu ENV-03 Done hoặc đóng #65 khi chưa đủ bốn dòng Pass/Not available có log của chính owner. Chưa chạy môi trường của ba owner khác, không tự đóng issue/đổi Project/deadline hoặc merge vào main.
