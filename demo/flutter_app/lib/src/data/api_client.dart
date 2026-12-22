@@ -67,7 +67,7 @@ class HiraganaApi {
         return await _client
             .send(request)
             .then(http.Response.fromStream)
-            .timeout(const Duration(seconds: 15));
+            .timeout(const Duration(seconds: 60));
       } on http.ClientException {
         return null;
       } on TimeoutException {
