@@ -757,7 +757,7 @@ def test_resnet18_exp04_optimizer_and_cosine_scheduler_step() -> None:
 
 
 def test_resnet18_exp04_notebook_guard_and_preserved_cells(tmp_path: Path) -> None:
-    """03_resnet18.ipynb preserves all original cells, adds EXP-04 safely, and guards duplicates."""
+    """03_resnet18.ipynb preserves all original cell IDs, orders EXP-04 cleanly, and guards duplicates."""
     import json
 
     import yaml
@@ -768,7 +768,7 @@ def test_resnet18_exp04_notebook_guard_and_preserved_cells(tmp_path: Path) -> No
     nb = json.loads(nb_path.read_text(encoding="utf-8"))
     cell_ids = [c.get("id") for c in nb["cells"]]
 
-    expected_original_ids = [
+    expected_all_ids = [
         "overview",
         "res-env-setup",
         "res-verify-env-source",
@@ -782,34 +782,46 @@ def test_resnet18_exp04_notebook_guard_and_preserved_cells(tmp_path: Path) -> No
         "res-exp02-exp03-header",
         "res-exp02-lr0003",
         "res-exp03-aug",
+        "res-exp04-header",
+        "res-exp04-config-check",
+        "res-exp04-train",
+        "res-exp04-history-plots",
+        "res-exp04b-header",
+        "res-exp04b-config-check",
+        "res-exp04b-train",
+        "res-exp04b-history-plots",
         "res-summary-header",
         "res-all-runs-summary",
+        "res-exp04-compare",
+        "res-exp04b-compare",
         "res06-header",
         "res06-preflight",
         "res06-run-once",
         "res06-results-header",
         "res06-read-results",
         "res06-hiragana-figures",
+        "res-exp04b-eval-header",
+        "res-exp04b-eval-preflight",
+        "res-exp04b-eval-run-once",
+        "res-exp04b-eval-read-results",
+        "res-exp04b-eval-hiragana-figures",
+        "res-exp04b-eval-compare",
         "res07-header",
         "res07-export-reload",
+        "res-exp04b-export-reload",
         "res-final-verified-summary",
+        "res-drive-migration-header",
+        "res-drive-migration",
         "res-runtime-recovery",
     ]
-    assert cell_ids[: len(expected_original_ids)] == expected_original_ids
-    assert cell_ids[len(expected_original_ids) : len(expected_original_ids) + 5] == [
-        "res-exp04-header",
-        "res-exp04-config-check",
-        "res-exp04-train",
-        "res-exp04-history-plots",
-        "res-exp04-compare",
-    ]
+    assert cell_ids == expected_all_ids
 
     sources = {c.get("id"): "".join(c.get("source", [])) for c in nb["cells"]}
     assert "RUN_EXP04 = False" in sources["res-exp04-train"]
     assert "!python -u -m scripts.train" in sources["res-exp04-train"]
     assert "resnet18_exp04_adamw_cosine.yaml" in sources["res-exp04-train"]
     assert "exp04_validation" in sources["res-exp04-train"]
-    for cid in cell_ids[len(expected_original_ids) : len(expected_original_ids) + 5]:
+    for cid in ("res-exp04-header", "res-exp04-config-check", "res-exp04-train", "res-exp04-history-plots", "res-exp04-compare"):
         assert "scripts.evaluate" not in sources[cid]
 
     exp04_root = tmp_path / "artifacts" / "exp04_validation"
@@ -979,21 +991,18 @@ def test_resnet18_exp04b_notebook_guard_and_preserved_cells(tmp_path: Path) -> N
     nb = json.loads(nb_path.read_text(encoding="utf-8"))
     cell_ids = [c.get("id") for c in nb["cells"]]
 
-    assert len(cell_ids) >= 35
-    assert cell_ids[25:30] == [
+    assert len(cell_ids) == 44
+    for cid in (
         "res-exp04-header",
         "res-exp04-config-check",
         "res-exp04-train",
         "res-exp04-history-plots",
-        "res-exp04-compare",
-    ]
-    assert cell_ids[30:35] == [
         "res-exp04b-header",
         "res-exp04b-config-check",
         "res-exp04b-train",
         "res-exp04b-history-plots",
-        "res-exp04b-compare",
-    ]
+    ):
+        assert cid in cell_ids
 
     sources = {c.get("id"): "".join(c.get("source", [])) for c in nb["cells"]}
     assert 'resolved_exp04b["dataset"]["version"] == "etl7-hiragana46-clean-v1"' in sources["res-exp04b-config-check"]
@@ -1002,7 +1011,7 @@ def test_resnet18_exp04b_notebook_guard_and_preserved_cells(tmp_path: Path) -> N
     assert "!python -u -m scripts.train" in sources["res-exp04b-train"]
     assert "resnet18_exp04b_adamw_cosine_lr0003.yaml" in sources["res-exp04b-train"]
     assert "exp04b_validation" in sources["res-exp04b-train"]
-    for cid in cell_ids[30:35]:
+    for cid in ("res-exp04b-header", "res-exp04b-config-check", "res-exp04b-train", "res-exp04b-history-plots", "res-exp04b-compare"):
         assert "scripts.evaluate" not in sources[cid]
 
     exp04b_root = tmp_path / "artifacts" / "exp04b_validation"
@@ -1079,14 +1088,10 @@ def test_resnet18_exp04b_eval_notebook_and_guards(tmp_path: Path) -> None:
     nb = json.loads(nb_path.read_text(encoding="utf-8"))
     cell_ids = [c.get("id") for c in nb["cells"]]
 
-    assert len(cell_ids) == 40
-    assert cell_ids[35:] == [
-        "res-exp04b-eval-header",
-        "res-exp04b-eval-preflight",
-        "res-exp04b-eval-run-once",
-        "res-exp04b-eval-read-results",
-        "res-exp04b-eval-compare",
-    ]
+    assert len(cell_ids) == 44
+    assert "res-exp04b-eval-hiragana-figures" in cell_ids
+    assert "res-exp04b-export-reload" in cell_ids
+    assert "res-drive-migration" in cell_ids
     sources = {c.get("id"): "".join(c.get("source", [])) for c in nb["cells"]}
     assert "resnet18_exp04b_final_test" in sources["res-exp04b-eval-preflight"]
     assert "RUN_EXP04B_FINAL_TEST_ONCE = False" in sources["res-exp04b-eval-run-once"]
@@ -1094,6 +1099,9 @@ def test_resnet18_exp04b_eval_notebook_and_guards(tmp_path: Path) -> None:
     assert "--run-benchmark" in sources["res-exp04b-eval-run-once"]
     assert "EXP04B_RUN_ID" in sources["res-exp04b-eval-read-results"]
     assert "EXP04B_BEST_EPOCH" in sources["res-exp04b-eval-read-results"]
+    assert "REFRESH_EXP04B_FIGURES = False" in sources["res-exp04b-eval-hiragana-figures"]
+    assert "render_hiragana_figures_from_saved" in sources["res-exp04b-eval-hiragana-figures"]
+    assert "APPLY_MIGRATION = False" in sources["res-drive-migration"]
     assert "build_eval_comparison_summary" in sources["res-exp04b-eval-compare"]
     assert "latency_ms" not in sources["res-exp04b-eval-compare"]
 
@@ -1259,3 +1267,54 @@ def test_resnet18_exp04b_eval_notebook_and_guards(tmp_path: Path) -> None:
     assert summary["EXP-03 (chính thức)"]["error_count"] == 17
     assert summary["EXP-04b (bổ sung)"]["error_count"] == 10
     assert summary["EXP-04b (bổ sung)"]["peak_cuda_memory_mb"] == pytest.approx(70.7769)
+
+
+def test_resnet18_drive_migration_plan_apply_and_collision(tmp_path: Path) -> None:
+    """Dry-run, SHA256-verified apply, manifest creation, and collision guard for Drive migration."""
+    import json
+
+    from notebooks.resnet18_final import (
+        EXP04B_RUN_ID,
+        apply_resnet18_drive_migration,
+        resolve_resnet18_run_dirs,
+    )
+
+    artifacts = tmp_path / "artifacts" / "resnet18"
+    legacy_ckpt = artifacts / "exp04b_validation" / "checkpoints" / EXP04B_RUN_ID / "best.pt"
+    legacy_log = artifacts / "exp04b_validation" / "logs" / EXP04B_RUN_ID / "history.csv"
+    legacy_ckpt.parent.mkdir(parents=True)
+    legacy_log.parent.mkdir(parents=True)
+    legacy_ckpt.write_bytes(b"fake-ckpt-bytes")
+    legacy_log.write_text("epoch,val_loss\n27,0.016266\n", encoding="utf-8")
+
+    # Before migration, resolve_resnet18_run_dirs falls back to legacy subdir
+    cdir, ldir = resolve_resnet18_run_dirs(artifacts, EXP04B_RUN_ID, legacy_subdir="exp04b_validation")
+    assert cdir == legacy_ckpt.parent
+    assert ldir == legacy_log.parent
+
+    # Dry-run must not move any files
+    dry = apply_resnet18_drive_migration(artifacts, apply=False)
+    assert dry["status"] == "dry_run"
+    assert dry["entry_count"] == 2
+    assert legacy_ckpt.is_file()
+    assert legacy_log.is_file()
+
+    # Apply moves both dirs, verifies SHA256, and writes drive_migration_manifest.json
+    res = apply_resnet18_drive_migration(artifacts, apply=True)
+    assert res["status"] == "migrated"
+    assert not legacy_ckpt.exists()
+    assert (artifacts / "checkpoints" / EXP04B_RUN_ID / "best.pt").read_bytes() == b"fake-ckpt-bytes"
+    assert (artifacts / "logs" / EXP04B_RUN_ID / "history.csv").is_file()
+    manifest = json.loads((artifacts / "drive_migration_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["status"] == "migrated"
+
+    # After migration, resolve_resnet18_run_dirs returns unified root
+    cdir2, ldir2 = resolve_resnet18_run_dirs(artifacts, EXP04B_RUN_ID, legacy_subdir="exp04b_validation")
+    assert cdir2 == artifacts / "checkpoints" / EXP04B_RUN_ID
+    assert ldir2 == artifacts / "logs" / EXP04B_RUN_ID
+
+    # Collision check: if legacy dir reappears while unified dir exists, raise FileExistsError
+    legacy_ckpt.parent.mkdir(parents=True)
+    legacy_ckpt.write_bytes(b"duplicate")
+    with pytest.raises(FileExistsError, match="Migration conflicts"):
+        apply_resnet18_drive_migration(artifacts, apply=False)

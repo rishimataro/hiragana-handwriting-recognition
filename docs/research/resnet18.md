@@ -304,8 +304,35 @@ Tất cả các thí nghiệm sử dụng `etl7-hiragana46-clean-v1`, `seed=42`,
   - Epoch `30`: `val_loss=0.017572`, `val_accuracy=99.5031%`
 - **Đối chiếu validation:** `EXP-04b` giảm `best_val_loss` khoảng **`16.57%`** so với `EXP-03` (`0.019498`) và **`36.05%`** so với `EXP-04` (`0.025434`). Dù `EXP-03` có `val_accuracy` tại best epoch cao hơn (`99.5859%` vs `99.4617%`), `EXP-04b` được chọn làm ứng viên đánh giá test bổ sung theo đúng tiêu chí **`min val_loss`** đã chốt trước.
 
-### 18.3. Chuẩn bị đánh giá Test & Benchmark bổ sung (`resnet18_exp04b_final_test/`)
+### 18.3. Kết quả Đánh giá Test & Benchmark bổ sung (`resnet18_exp04b_final_test/`)
 
-- **Checkpoint đóng băng để đánh giá:** `PATHS["model_artifacts"]/exp04b_validation/checkpoints/resnet18_etl7-hiragana46-clean-v1_adamw-cosine-lr0p0003_s42_20261222-1641/best.pt` (`epoch=27`, không dùng `last.pt` hay epoch `28`).
-- **Thư mục output tách biệt:** `PATHS["metrics"]/resnet18_exp04b_final_test/`, không ghi đè `resnet18_final_test/`, kết quả `EXP-03`, `handoff_bundle.json` hay kết quả `Custom vs Library` hiện tại.
-- **Lưu ý phương pháp:** Đây là **đánh giá test bổ sung** vì kết quả test của `EXP-03` đã được xem trước đó; không dùng kết quả test bổ sung để tiếp tục tuning hay tuyên bố một phép đánh giá độc lập hoàn toàn mới. **Đang chờ chạy đánh giá thực tế trên Colab Tesla T4.**
+- **Checkpoint đóng băng:** `best.pt` epoch `27` (`SHA256=b4d711aca0b9db8d258f20ac333fa2cbf346ae2b7e3e514a33854501623adf65`), training source commit `37be5730ad72b494fead4aa1eb9f6116a3130a7d`, evaluation source commit `2f2dfe4b1c1a2c449d2eebc52782b2ef88b60a0c`.
+- **Thư mục output tách biệt:** `PATHS["metrics"]/resnet18_exp04b_final_test/` (`2,415` ảnh `test`, `46` lớp, Tesla T4, `FP32`, `batch_size=32`, `warmup=10`, `timed=50`). **Bảo toàn nguyên vẹn** `resnet18_final_test/` (`EXP-03` lịch sử), `handoff_bundle.json` cũ và kết quả `Custom vs Library` (`EXP-03`).
+- **Lưu ý phương pháp:** Kết quả test `EXP-04b` là **đánh giá test bổ sung** sau khi kết quả test `EXP-03` đã được xem; `EXP-04b` được chọn trước khi chạy test theo đúng tiêu chí `min val_loss`. Toàn bộ kết quả đo trên một seed (`seed=42`).
+
+#### Bảng tổng hợp thực nghiệm `EXP-01`..`EXP-04b` (ResNet-18 Custom, `etl7-hiragana46-clean-v1`, `seed=42`)
+
+| Thí nghiệm | Optimizer / Scheduler | LR / WD | Aug | Epochs / Best Ep | Best Val Loss | Val Acc @ Best | Max Val Acc |
+|---|---|---|---|---:|---:|---:|---:|
+| `EXP-01` (`baseline`) | `Adam` / `none` | `0.001` / `0.0` | OFF | `12` / `7` | `0.044664` | `98.9234%` | `98.9234%` |
+| `EXP-02` (`lr-0p0003`) | `Adam` / `none` | `0.0003` / `0.0` | OFF | `22` / `17` | `0.025887` | `99.2961%` | `99.2961%` |
+| `EXP-03` (`lr-0p0003-aug`, lịch sử) | `Adam` / `none` | `0.0003` / `0.0` | ON | `23` / `18` | `0.019498` | `99.5859%` | `99.5859%` |
+| `EXP-04` (`adamw-cosine`) | `AdamW` / `cosine` | `0.001` / `0.0005` | ON | `16` / `8` | `0.025434` | `99.4617%` | `99.4617%` |
+| **`EXP-04b` (`adamw-cosine-lr0p0003`, chọn mới)** | **`AdamW` / `cosine`** | **`0.0003` / `0.0005`** | **ON** | **`30` / `27`** | **`0.016266`** | **`99.4617%`** | **`99.5445%` (`ep 28`)** |
+
+#### Đối chiếu Test Metrics & Benchmark (`EXP-03` vs `EXP-04b`)
+
+| Chỉ số | `EXP-03` (lịch sử) | `EXP-04b` (chính thức mới) |
+|---|---:|---:|
+| Run ID | `…lr-0p0003-aug_s42_20261217-1852` | `…adamw-cosine-lr0p0003_s42_20261222-1641` |
+| Correct / Error (`2,415` mẫu) | `2,398` / `17` | `2,400` / `15` |
+| Test Accuracy | `99.2961%` | `99.3789%` |
+| Macro Precision / Recall / F1 | `99.3094%` / `99.2925%` / `99.2943%` | `99.3846%` / `99.3769%` / `99.3748%` |
+| Parameters | `11,200,110` | `11,200,110` |
+| Checkpoint / Weights-only (`MiB`) | `128.3167` / `42.8001` | `128.3171` / `42.8001` |
+| Latency `median` / `mean` / `p95` (`ms/batch`) | `3.4659` / `4.8196` / `7.1652` | `5.8444` / `6.7803` / `10.1480` |
+| Throughput (`samples/s`) | `9232.69` | `5475.34` |
+| Peak CUDA memory (`MiB`) | `70.7769` | `71.5894` |
+
+- **Phân tích lựa chọn:** `AdamW + CosineAnnealingLR` với `lr=0.0003` (`EXP-04b`) giúp giảm `val_loss` ổn định qua đủ `30` epoch (`0.016266` tại epoch `27`, tốt hơn `EXP-04` `lr=0.001` vốn dừng sớm ở epoch `16` với `0.025434` và tốt hơn `EXP-03` `0.019498`). Trên tập test, `EXP-04b` tăng Accuracy (`99.3789%` vs `99.2961%`, giảm `2` lỗi) và Macro F1 (`99.3748%` vs `99.2943%`). Dù benchmark latency đo được trên `EXP-04b` cao hơn (`5.8444` vs `3.4659 ms/batch`), không suy diễn optimizer hoặc scheduler trực tiếp làm chậm inference vì hai lần benchmark chạy ở hai phiên Colab khác nhau và đều đo cùng kiến trúc `11,200,110` tham số.
+- **Bước tiếp theo cho Library:** Chỉ triển khai và chạy `TorchVision Library` theo cấu hình `EXP-04b` sau khi hoàn tất chuẩn hóa Drive và được xác nhận chuyển sang giai đoạn Library; giữ nguyên bảng đối chứng `EXP-03` ở mục 16 dưới dạng lịch sử.

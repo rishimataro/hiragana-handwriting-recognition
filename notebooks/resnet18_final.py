@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import shutil
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -430,6 +431,8 @@ def export_resnet18_handoff(
     mapping_path: str | Path,
     reload_check_summary: Mapping[str, Any],
     source_commit: str | None = None,
+    run_id: str = RUN_ID,
+    best_epoch: int = FROZEN_BEST_EPOCH,
 ) -> tuple[str, dict[str, Any]]:
     """Idempotently write or verify the RES-07 handoff bundle without copying weights."""
     target = Path(bundle_path)
@@ -456,9 +459,9 @@ def export_resnet18_handoff(
 
     if target.exists():
         existing = json.loads(target.read_text(encoding="utf-8"))
-        if existing.get("run_id") != RUN_ID:
+        if existing.get("run_id") != run_id:
             raise ValueError(
-                f"Existing handoff bundle run_id={existing.get('run_id')!r} != {RUN_ID!r}"
+                f"Existing handoff bundle run_id={existing.get('run_id')!r} != {run_id!r}"
             )
         existing_artifacts = existing.get("artifacts", {})
         for name, current_entry in computed_artifacts.items():
@@ -472,14 +475,14 @@ def export_resnet18_handoff(
 
     bundle: dict[str, Any] = {
         "model_key": MODEL_KEY,
-        "run_id": RUN_ID,
+        "run_id": run_id,
         "dataset_version": DATASET_VERSION,
         "split_digest_sha256": SPLIT_DIGEST,
-        "checkpoint_epoch": FROZEN_BEST_EPOCH,
+        "checkpoint_epoch": best_epoch,
         "checkpoint_source_commit": source_commit,
         "reload_command": (
             "load_checkpoint(ckpt, trusted=True, expected_model_key='resnet18', "
-            f"expected_run_id={RUN_ID!r}) -> build_model(num_classes=46).eval()"
+            f"expected_run_id={run_id!r}) -> build_model(num_classes=46).eval()"
         ),
         "reload_check": dict(reload_check_summary),
         "evaluation_dir": str(final_dir),
@@ -497,6 +500,7 @@ def verify_resnet18_reload_and_train_inference(
     train_manifest_path: str | Path,
     clean_dir: str | Path,
     expected_epoch: int = FROZEN_BEST_EPOCH,
+    expected_run_id: str = RUN_ID,
 ) -> dict[str, Any]:
     """Reload frozen ResNet-18 checkpoint in eval mode and verify 1 train-split forward pass."""
     import importlib
@@ -511,7 +515,7 @@ def verify_resnet18_reload_and_train_inference(
         checkpoint_path,
         trusted=True,
         expected_model_key=MODEL_KEY,
-        expected_run_id=RUN_ID,
+        expected_run_id=expected_run_id,
         expected_dataset_version=DATASET_VERSION,
         expected_seed=42,
         expected_split_digest=SPLIT_DIGEST,
@@ -703,3 +707,120 @@ def render_hiragana_figures_from_saved(
         canvas.save(gallery_out)
 
     return {"confusion_matrix": cm_out, "error_gallery": gallery_out}
+
+
+def resolve_resnet18_run_dirs(
+    model_artifacts: str | Path,
+    run_id: str,
+    *,
+    legacy_subdir: str | None = None,
+) -> tuple[Path, Path]:
+    """Return (checkpoint_dir, log_dir) preferring unified root, falling back to legacy subdir."""
+    root = Path(model_artifacts)
+    unified_ckpt = root / "checkpoints" / run_id
+    unified_log = root / "logs" / run_id
+    if unified_ckpt.is_dir() or unified_log.is_dir() or legacy_subdir is None:
+        return unified_ckpt, unified_log
+    return root / legacy_subdir / "checkpoints" / run_id, root / legacy_subdir / "logs" / run_id
+
+
+def plan_resnet18_drive_migration(
+    model_artifacts: str | Path,
+    *,
+    subdirs: tuple[str, ...] = ("exp04_validation", "exp04b_validation"),
+) -> dict[str, Any]:
+    """Inventory legacy EXP-04/EXP-04b dirs and build a dry-run migration plan with SHA256."""
+    root = Path(model_artifacts)
+    entries: list[dict[str, Any]] = []
+    conflicts: list[str] = []
+
+    for subdir in subdirs:
+        sub_root = root / subdir
+        if not sub_root.is_dir():
+            continue
+        for kind in ("checkpoints", "logs"):
+            src_parent = sub_root / kind
+            if not src_parent.is_dir():
+                continue
+            for src_dir in sorted(src_parent.glob("resnet18_*")):
+                if not src_dir.is_dir():
+                    continue
+                dst_dir = root / kind / src_dir.name
+                if dst_dir.exists():
+                    conflicts.append(f"{src_dir} -> {dst_dir} (destination already exists)")
+                files_info = [
+                    {
+                        "relative_path": str(fp.relative_to(src_dir)),
+                        "size_bytes": fp.stat().st_size,
+                        "sha256": file_sha256(fp),
+                    }
+                    for fp in sorted(src_dir.rglob("*"))
+                    if fp.is_file()
+                ]
+                entries.append(
+                    {
+                        "legacy_subdir": subdir,
+                        "kind": kind,
+                        "run_id": src_dir.name,
+                        "source": str(src_dir),
+                        "destination": str(dst_dir),
+                        "files": files_info,
+                    }
+                )
+
+    return {
+        "model_artifacts": str(root),
+        "manifest_path": str(root / "drive_migration_manifest.json"),
+        "entry_count": len(entries),
+        "conflicts": conflicts,
+        "entries": entries,
+    }
+
+
+def apply_resnet18_drive_migration(
+    model_artifacts: str | Path,
+    *,
+    apply: bool = False,
+    subdirs: tuple[str, ...] = ("exp04_validation", "exp04b_validation"),
+) -> dict[str, Any]:
+    """Migrate EXP-04/EXP-04b artifacts into unified checkpoints/logs with SHA256 rollback."""
+    plan = plan_resnet18_drive_migration(model_artifacts, subdirs=subdirs)
+    if plan["conflicts"]:
+        raise FileExistsError(f"Migration conflicts detected: {plan['conflicts']}")
+    if not apply:
+        return {"status": "dry_run", **plan}
+    if not plan["entries"]:
+        return {"status": "nothing_to_migrate", **plan}
+
+    moved: list[tuple[Path, Path]] = []
+    try:
+        for entry in plan["entries"]:
+            src = Path(entry["source"])
+            dst = Path(entry["destination"])
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(src), str(dst))
+            moved.append((src, dst))
+
+            for f_info in entry["files"]:
+                dst_file = dst / f_info["relative_path"]
+                if not dst_file.is_file():
+                    raise FileNotFoundError(f"Missing migrated file: {dst_file}")
+                actual_sha = file_sha256(dst_file)
+                if actual_sha != f_info["sha256"]:
+                    raise ValueError(
+                        f"Checksum mismatch after move for {dst_file}: {actual_sha} != {f_info['sha256']}"
+                    )
+    except Exception:
+        for src, dst in reversed(moved):
+            if dst.exists() and not src.exists():
+                src.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(dst), str(src))
+        raise
+
+    manifest_path = Path(plan["manifest_path"])
+    manifest_payload = {"status": "migrated", **plan}
+    manifest_path.write_text(
+        json.dumps(manifest_payload, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return manifest_payload
