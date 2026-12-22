@@ -4,9 +4,7 @@ App demo theo đề xuất 0001 (`docs/decisions/0001-flutter-demo-app-and-model
 
 ## Màn hình
 
-Chỉ có một màn Vẽ: ô vẽ có đường kẻ chữ thập, hoàn tác, xóa và nút **Địa chỉ server** (biểu tượng máy chủ) để nhập `http://<IP>:8000` ngay trong app. Bình thường không cần nhập: khi không nối được, app tự dò server cổng 8000 trong cùng mạng Wi-Fi (bản web dùng máy đang phát trang) rồi gửi lại. Nếu mạng có nhiều server cùng chạy, app lấy máy trả lời có địa chỉ đứng trước, khi đó hãy nhập tay. Mỗi model có một thẻ gồm chữ đọc được, top-5 điểm softmax (chưa hiệu chỉnh) và latency CPU. Con dấu son chỉ hiện khi tất cả model cùng đọc ra một chữ. Thẻ xếp theo thứ tự cố định DenseNet-121, ResNet-18, MobileNetV3-Small, VGG-16, mỗi model kèm bản TorchVision ngay sau; model nào server chưa nạp thì hiện ô trống ghi "Chưa có checkpoint trên server" ở cuối.
-
-Số liệu test chính thức không nằm trong app; xem báo cáo của từng model.
+Chỉ có một màn Vẽ: ô vẽ có đường kẻ chữ thập, hoàn tác, xóa. Kết quả gom thành bốn mục xổ xuống ResNet-18, DenseNet-121, MobileNetV3-Small, VGG-16; mỗi mục có model tự dựng và model thư viện (TorchVision), kèm chữ đọc được, top-5 và latency CPU. Model server chưa nạp ghi "Chưa khả dụng". Không cần nhập địa chỉ server: khi không nối được, app tự dò server cổng 8000 trong cùng mạng Wi-Fi (bản web dùng máy đang phát trang) rồi gửi lại. Nếu mạng có nhiều server cùng chạy, app lấy máy trả lời có địa chỉ đứng trước.
 
 ## Chạy
 
@@ -88,7 +86,7 @@ Cài: mở file vừa tải, cho phép **Cài ứng dụng không rõ nguồn g�
 
 ### 4. Dùng app
 
-1. Mở app **Hiragana 46**, chạm biểu tượng máy chủ cạnh nút Xóa, nhập `http://<IP laptop>:8000`, chọn **Lưu**. App chưa nhớ địa chỉ sau khi tắt hẳn, nên mở lại app thì nhập lại.
+1. Mở app **Hirara**. App tự tìm server trong cùng Wi-Fi khi nhận dạng lần đầu.
 2. Vẽ một chữ, chạm **Nhận dạng**: mỗi model trả về chữ đọc được, top-5 và thời gian chạy.
 
 ### Lỗi thường gặp

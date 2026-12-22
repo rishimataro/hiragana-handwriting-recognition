@@ -14,7 +14,7 @@ class HiraganaDemoApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Hiragana 46',
+    title: 'Hirara',
     debugShowCheckedModeBanner: false,
     theme: buildTheme(),
     home: Scaffold(

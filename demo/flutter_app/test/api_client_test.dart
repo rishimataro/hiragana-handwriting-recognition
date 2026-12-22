@@ -83,7 +83,7 @@ void main() {
         isA<ApiException>().having(
           (e) => e.message,
           'message',
-          contains('server'),
+          contains('máy chủ'),
         ),
       ),
     );

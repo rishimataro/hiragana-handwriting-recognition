@@ -8,17 +8,12 @@ import '../data/models.dart';
 import '../theme.dart';
 import '../widgets/ink_canvas.dart';
 
-/// Display order and names; a key the server adds later still shows, under its raw key.
-/// `_torchvision` keys are the library counterpart of the team's own model.
-const _modelNames = {
-  'densenet121': 'DenseNet-121',
-  'densenet121_torchvision': 'DenseNet-121 · TorchVision',
-  'resnet18': 'ResNet-18',
-  'resnet18_torchvision': 'ResNet-18 · TorchVision',
-  'mobilenetv3_small': 'MobileNetV3-Small',
-  'mobilenetv3_small_torchvision': 'MobileNetV3-Small · TorchVision',
-  'vgg16': 'VGG-16',
-  'vgg16_torchvision': 'VGG-16 · TorchVision',
+/// One dropdown per architecture; each holds the team's model and the library one.
+const _families = {
+  'ResNet-18': ['resnet18', 'resnet18_torchvision'],
+  'DenseNet-121': ['densenet121', 'densenet121_torchvision'],
+  'MobileNetV3-Small': ['mobilenetv3_small', 'mobilenetv3_small_torchvision'],
+  'VGG-16': ['vgg16', 'vgg16_torchvision'],
 };
 
 class DrawScreen extends StatefulWidget {
@@ -46,7 +41,7 @@ class _DrawScreenState extends State<DrawScreen> {
     if (_ink.isEmpty) {
       setState(() {
         _results = null;
-        _error = 'Vẽ một chữ trước khi nhận dạng';
+        _error = 'Hãy viết một chữ trước khi nhận dạng';
       });
       return;
     }
@@ -56,11 +51,6 @@ class _DrawScreenState extends State<DrawScreen> {
     });
     try {
       final results = await widget.api.predict(await _ink.toPng());
-      final order = _modelNames.keys.toList();
-      results.sort(
-        (a, b) =>
-            order.indexOf(a.modelKey).compareTo(order.indexOf(b.modelKey)),
-      );
       setState(() => _results = results);
     } on ApiException catch (e) {
       setState(() {
@@ -69,52 +59,6 @@ class _DrawScreenState extends State<DrawScreen> {
       });
     } finally {
       if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  // shortcut: address lives in memory only, re-entered after app restart; persist if members complain.
-  Future<void> _editServer() async {
-    final field = TextEditingController(text: '${widget.api.baseUrl}');
-    String? fieldError;
-    final saved = await showDialog<Uri>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialog) => AlertDialog(
-          title: const Text('Địa chỉ server'),
-          content: TextField(
-            controller: field,
-            keyboardType: TextInputType.url,
-            decoration: InputDecoration(
-              hintText: 'http://<IP>:8000',
-              errorText: fieldError,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Hủy'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final uri = HiraganaApi.parseServerUrl(field.text);
-                if (uri == null) {
-                  setDialog(() => fieldError = 'Nhập dạng http://<IP>:8000');
-                } else {
-                  Navigator.pop(context, uri);
-                }
-              },
-              child: const Text('Lưu'),
-            ),
-          ],
-        ),
-      ),
-    );
-    // No field.dispose(): the dialog's exit animation still reads it; GC reclaims it.
-    if (saved != null) {
-      setState(() {
-        widget.api.baseUrl = saved;
-        _error = null;
-      });
     }
   }
 
@@ -145,11 +89,6 @@ class _DrawScreenState extends State<DrawScreen> {
               onPressed: _clear,
               icon: const Icon(Icons.delete_outline, size: 18),
             ),
-            IconButton(
-              tooltip: 'Địa chỉ server',
-              onPressed: _editServer,
-              icon: const Icon(Icons.dns_outlined, size: 18),
-            ),
             const SizedBox(width: 12),
             Expanded(
               child: FilledButton(
@@ -171,20 +110,6 @@ class _DrawScreenState extends State<DrawScreen> {
     return LayoutBuilder(
       builder: (context, box) {
         final wide = box.maxWidth >= 900;
-        final header = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Viết một chữ Hiragana',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Mọi model đang chạy trên server nhận cùng một ảnh. Server tiền xử lý đúng như lúc đánh giá trên tập test',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-        );
         return SingleChildScrollView(
           padding: EdgeInsets.all(wide ? 32 : 20),
           child: ConstrainedBox(
@@ -192,8 +117,6 @@ class _DrawScreenState extends State<DrawScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                header,
-                const SizedBox(height: 24),
                 if (wide)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -231,118 +154,152 @@ class _ResultsPanel extends StatelessWidget {
   final String? error;
   final List<ModelPrediction>? results;
 
-  String _name(String key) => _modelNames[key] ?? key;
-
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    if (busy) {
-      return const PaperCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Đang chạy các model',
-              style: TextStyle(fontSize: 14, color: Palette.secondary),
-            ),
-            SizedBox(height: 12),
-            LinearProgressIndicator(
-              minHeight: 2,
-              color: Palette.primary,
-              backgroundColor: Palette.raised,
-            ),
-          ],
-        ),
-      );
-    }
-    if (error != null) {
-      return PaperCard(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(Icons.error_outline, size: 18, color: Palette.negative),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                error!,
-                style: text.bodyMedium!.copyWith(color: Palette.negative),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    final predictions = results;
-    if (predictions == null) {
-      return PaperCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Kết quả của từng model hiện ở đây', style: text.titleMedium),
-            const SizedBox(height: 8),
-            Text(
-              'Mỗi thẻ cho chữ model đọc được, 5 khả năng cao nhất và thời gian chạy trên CPU của server',
-              style: text.bodySmall,
-            ),
-          ],
-        ),
-      );
-    }
-
+    final predictions = results ?? const <ModelPrediction>[];
+    final byKey = {for (final p in predictions) p.modelKey: p};
     final agreed = hasConsensus(predictions);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            if (agreed) ...[
-              _Stamp(char: predictions.first.char),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-              child: Text(
-                agreed
-                    ? 'Cả ${predictions.length} model cùng đọc là ${predictions.first.char}'
-                    : 'Các model đọc khác nhau',
-                style: text.titleMedium,
-                locale: kanaLocale,
-              ),
+        if (busy)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 16),
+            child: LinearProgressIndicator(
+              minHeight: 2,
+              color: Palette.primary,
+              backgroundColor: Palette.raised,
+              semanticsLabel: 'Đang nhận dạng',
             ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, box) {
-            final columns = box.maxWidth >= 520 ? 2 : 1;
-            final width = (box.maxWidth - 12 * (columns - 1)) / columns;
-            return Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final p in predictions)
-                  SizedBox(
-                    width: width,
-                    child: _PredictionCard(
-                      name: _name(p.modelKey),
-                      prediction: p,
+          )
+        else if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: PaperCard(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.error_outline,
+                    size: 18,
+                    color: Palette.negative,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      error!,
+                      style: text.bodyMedium!.copyWith(color: Palette.negative),
                     ),
                   ),
-                for (final key in _modelNames.keys)
-                  if (predictions.every((p) => p.modelKey != key))
-                    SizedBox(
-                      width: width,
-                      child: _EmptySlot(name: _name(key)),
-                    ),
+                ],
+              ),
+            ),
+          )
+        else if (predictions.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Row(
+              children: [
+                if (agreed) ...[
+                  _Stamp(char: predictions.first.char),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Text(
+                    agreed
+                        ? 'Kết quả: ${predictions.first.char} (${predictions.first.romaji})'
+                        : 'Các model cho kết quả khác nhau',
+                    style: text.titleMedium,
+                    locale: kanaLocale,
+                  ),
+                ),
               ],
-            );
-          },
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'Điểm là softmax, chưa hiệu chỉnh, không phải độ chính xác',
-          style: text.labelSmall,
-        ),
+            ),
+          ),
+        for (final MapEntry(key: family, value: variants) in _families.entries)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _FamilyTile(
+              name: family,
+              variants: variants,
+              predictions: byKey,
+              answered: predictions.isNotEmpty,
+            ),
+          ),
+        if (predictions.isNotEmpty)
+          Text(
+            'Phần trăm bên cạnh mỗi chữ là mức tin cậy của model',
+            style: text.labelSmall,
+          ),
       ],
+    );
+  }
+}
+
+/// One dropdown per architecture: the team's model and the library one.
+class _FamilyTile extends StatelessWidget {
+  const _FamilyTile({
+    required this.name,
+    required this.variants,
+    required this.predictions,
+    required this.answered,
+  });
+
+  final String name;
+  final List<String> variants;
+  final Map<String, ModelPrediction> predictions;
+  final bool answered;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final read = {
+      for (final v in variants)
+        if (predictions[v] case final p?) p.char,
+    };
+    return Material(
+      color: Palette.card,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: Palette.hairline),
+      ),
+      child: ExpansionTile(
+        shape: const Border(),
+        collapsedShape: const Border(),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                name,
+                style: text.bodyMedium!.copyWith(fontWeight: FontWeight.w500),
+              ),
+            ),
+            if (answered)
+              Text(
+                read.isEmpty ? '–' : read.join(' · '),
+                locale: kanaLocale,
+                style: const TextStyle(fontSize: 22, color: Palette.primary),
+              ),
+          ],
+        ),
+        children: [
+          for (final v in variants) ...[
+            const Divider(),
+            const SizedBox(height: 12),
+            _VariantView(
+              library: v.endsWith('_torchvision'),
+              prediction: predictions[v],
+              answered: answered,
+            ),
+            const SizedBox(height: 4),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -377,67 +334,40 @@ class _Stamp extends StatelessWidget {
   );
 }
 
-/// Keeps the place of a model whose checkpoint the server has not loaded.
-class _EmptySlot extends StatelessWidget {
-  const _EmptySlot({required this.name});
+class _VariantView extends StatelessWidget {
+  const _VariantView({
+    required this.library,
+    required this.prediction,
+    required this.answered,
+  });
 
-  final String name;
+  final bool library;
+  final ModelPrediction? prediction;
+  final bool answered;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return PaperCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            name,
-            style: text.bodyMedium!.copyWith(fontWeight: FontWeight.w500),
-          ),
+    final p = prediction;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          library ? 'Model thư viện' : 'Model tự dựng',
+          style: text.bodyMedium!.copyWith(fontWeight: FontWeight.w500),
+        ),
+        if (answered && p == null) ...[
           const SizedBox(height: 8),
-          Text('Chưa có checkpoint trên server', style: text.bodySmall),
+          Text('Chưa khả dụng', style: text.labelSmall),
         ],
-      ),
-    );
-  }
-}
-
-class _PredictionCard extends StatelessWidget {
-  const _PredictionCard({required this.name, required this.prediction});
-
-  final String name;
-  final ModelPrediction prediction;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return PaperCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  name,
-                  style: text.bodyMedium!.copyWith(fontWeight: FontWeight.w500),
-                ),
-              ),
-              Text(
-                '${prediction.latencyMs.toStringAsFixed(1)} ms',
-                style: text.labelSmall!.copyWith(fontFeatures: tabular),
-              ),
-            ],
-          ),
+        if (p != null) ...[
           const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
-                prediction.char,
+                p.char,
                 locale: kanaLocale,
                 style: const TextStyle(
                   fontSize: 40,
@@ -446,11 +376,15 @@ class _PredictionCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Text(prediction.romaji, style: text.bodySmall),
+              Expanded(child: Text(p.romaji, style: text.bodySmall)),
+              Text(
+                '${p.latencyMs.toStringAsFixed(1)} ms',
+                style: text.labelSmall!.copyWith(fontFeatures: tabular),
+              ),
             ],
           ),
-          const SizedBox(height: 12),
-          for (final (i, t) in prediction.topk.indexed) ...[
+          const SizedBox(height: 8),
+          for (final (i, t) in p.topk.indexed) ...[
             if (i > 0) const SizedBox(height: 4),
             Row(
               children: [
@@ -487,7 +421,7 @@ class _PredictionCard extends StatelessWidget {
             ),
           ],
         ],
-      ),
+      ],
     );
   }
 }
