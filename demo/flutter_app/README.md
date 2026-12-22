@@ -4,7 +4,7 @@ App demo theo đề xuất 0001 (`docs/decisions/0001-flutter-demo-app-and-model
 
 ## Màn hình
 
-Chỉ có một màn Vẽ: ô vẽ có đường kẻ chữ thập, hoàn tác, xóa và nút **Địa chỉ server** (biểu tượng máy chủ) để nhập `http://<IP>:8000` ngay trong app. Mỗi model có một thẻ gồm chữ đọc được, top-5 điểm softmax (chưa hiệu chỉnh) và latency CPU. Con dấu son chỉ hiện khi tất cả model cùng đọc ra một chữ. Thẻ xếp theo thứ tự cố định DenseNet-121, ResNet-18, MobileNetV3-Small, VGG-16; model nào server chưa nạp thì không có thẻ.
+Chỉ có một màn Vẽ: ô vẽ có đường kẻ chữ thập, hoàn tác, xóa và nút **Địa chỉ server** (biểu tượng máy chủ) để nhập `http://<IP>:8000` ngay trong app. Mỗi model có một thẻ gồm chữ đọc được, top-5 điểm softmax (chưa hiệu chỉnh) và latency CPU. Con dấu son chỉ hiện khi tất cả model cùng đọc ra một chữ. Thẻ xếp theo thứ tự cố định DenseNet-121, ResNet-18, MobileNetV3-Small, VGG-16, mỗi model kèm bản TorchVision ngay sau; model nào server chưa nạp thì hiện ô trống ghi "Chưa có checkpoint trên server" ở cuối.
 
 Số liệu test chính thức không nằm trong app; xem báo cáo của từng model.
 
@@ -51,6 +51,11 @@ Mỗi thành viên chạy server nhận dạng trên laptop của mình; điện
    | `artifacts/demo_checkpoints/densenet121/best.pt` | `densenet121/checkpoints/densenet121_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261213-1042/best.pt` |
    | `artifacts/demo_checkpoints/resnet18/best.pt` | `resnet18/checkpoints/resnet18_etl7-hiragana46-clean-v1_lr-0p0003-aug_s42_20261217-1852/best.pt` |
    | `artifacts/demo_checkpoints/mobilenetv3_small/best.pt` | `mobilenetv3/checkpoints/mobilenetv3_small_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261213-0744/best.pt` |
+   | `artifacts/demo_checkpoints/vgg16/best.pt` | run `vgg16_exp04_adamw_cosine_s42` (hiện chỉ có trên máy TV02) |
+   | `artifacts/demo_checkpoints/densenet121_torchvision/best.pt` | run `densenet121_etl7-hiragana46-clean-v1_tv-scratch-exp04_s42_20261219-0439` |
+   | `artifacts/demo_checkpoints/resnet18_torchvision/best.pt` | run `resnet18_etl7-hiragana46-clean-v1_tv-scratch-exp03_s42_20261219-0531` |
+   | `artifacts/demo_checkpoints/mobilenetv3_small_torchvision/best.pt` | run `mobilenetv3_small_etl7-hiragana46-clean-v1_tv-scratch-exp04-full30_s42_20261219-0530` |
+   | `artifacts/demo_checkpoints/vgg16_torchvision/best.pt` | run `vgg16_etl7-hiragana46-clean-v1_tv-scratch-exp04_s42_20261219-0814` (hiện chỉ có trên máy TV02) |
 
    Chỉ dùng checkpoint của nhóm (loader giải tuần tự hóa toàn bộ file). Thư mục `artifacts/` không được commit.
 
@@ -64,7 +69,7 @@ Mỗi thành viên chạy server nhận dạng trên laptop của mình; điện
    .\.venv\Scripts\python.exe -m uvicorn demo.server.app:app --host 0.0.0.0 --port 8000
    ```
 
-4. Lần đầu Windows hỏi tường lửa: chọn cho phép **Private networks**. Kiểm tra trên trình duyệt điện thoại: mở `http://<IP>:8000/health`, phải thấy `"models": ["densenet121", "resnet18", "mobilenetv3_small"]`.
+4. Lần đầu Windows hỏi tường lửa: chọn cho phép **Private networks**. Kiểm tra trên trình duyệt điện thoại: mở `http://<IP>:8000/health`, phải thấy trong `models` đủ các key có checkpoint.
 
 ### 3. Điện thoại: tải và cài APK qua Wi-Fi
 

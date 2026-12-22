@@ -12,6 +12,7 @@ import io
 import logging
 import os
 import time
+from functools import partial
 from pathlib import Path
 from typing import NamedTuple, Protocol
 
@@ -20,8 +21,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, UnidentifiedImageError
 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
-# vgg16 left out until TV02 finishes the model.
-MODEL_KEYS = ("densenet121", "resnet18", "mobilenetv3_small")
+BASE_KEYS = ("densenet121", "resnet18", "mobilenetv3_small", "vgg16")
+# Every architecture also has its TorchVision (library) counterpart.
+LIBRARY_SUFFIX = "_torchvision"
+MODEL_KEYS = tuple(k for base in BASE_KEYS for k in (base, base + LIBRARY_SUFFIX))
 
 _KANA = (
     "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん"
@@ -121,7 +124,13 @@ def load_predictors() -> dict[str, Predictor]:
     for key in MODEL_KEYS:
         path = root / key / "best.pt"
         if path.is_file():
-            loaded[key] = load_predictor(key, path)
+            base = key.removesuffix(LIBRARY_SUFFIX)
+            builder = None  # INT-01 registry: the team's own implementation
+            if base != key:
+                from src.models.library_models import build_library_model
+
+                builder = partial(build_library_model, base)
+            loaded[key] = load_predictor(base, path, model_builder=builder)
         else:
             log.warning("Thiếu checkpoint %s", path)
     return loaded

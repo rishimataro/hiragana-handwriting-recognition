@@ -10,7 +10,7 @@ pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from demo.server.app import TopK, create_app  # noqa: E402
+from demo.server.app import TopK, create_app, load_predictors  # noqa: E402
 
 
 class StubPredictor:
@@ -116,3 +116,23 @@ def test_romaji_covers_all_46_classes() -> None:
     from demo.server.app import ROMAJI
 
     assert len(ROMAJI) == 46
+
+
+def test_load_predictors_uses_library_builder_only_for_torchvision_keys(tmp_path, monkeypatch) -> None:
+    import src.inference.predictor as inference
+
+    for key in ("vgg16", "vgg16_torchvision"):
+        (tmp_path / key).mkdir()
+        (tmp_path / key / "best.pt").write_bytes(b"x")
+    monkeypatch.setenv("CHECKPOINT_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        inference, "load_predictor", lambda key, path, model_builder=None: (key, model_builder)
+    )
+
+    loaded = load_predictors()
+
+    assert list(loaded) == ["vgg16", "vgg16_torchvision"]
+    assert loaded["vgg16"] == ("vgg16", None)
+    key, builder = loaded["vgg16_torchvision"]
+    assert key == "vgg16"
+    assert builder.args == ("vgg16",)
