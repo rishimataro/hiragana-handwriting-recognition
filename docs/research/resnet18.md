@@ -335,4 +335,49 @@ Tất cả các thí nghiệm sử dụng `etl7-hiragana46-clean-v1`, `seed=42`,
 | Peak CUDA memory (`MiB`) | `70.7769` | `71.5894` |
 
 - **Phân tích lựa chọn:** `AdamW + CosineAnnealingLR` với `lr=0.0003` (`EXP-04b`) giúp giảm `val_loss` ổn định qua đủ `30` epoch (`0.016266` tại epoch `27`, tốt hơn `EXP-04` `lr=0.001` vốn dừng sớm ở epoch `16` với `0.025434` và tốt hơn `EXP-03` `0.019498`). Trên tập test, `EXP-04b` tăng Accuracy (`99.3789%` vs `99.2961%`, giảm `2` lỗi) và Macro F1 (`99.3748%` vs `99.2943%`). Dù benchmark latency đo được trên `EXP-04b` cao hơn (`5.8444` vs `3.4659 ms/batch`), không suy diễn optimizer hoặc scheduler trực tiếp làm chậm inference vì hai lần benchmark chạy ở hai phiên Colab khác nhau và đều đo cùng kiến trúc `11,200,110` tham số.
-- **Bước tiếp theo cho Library:** Đã chuẩn bị xong Mục 6 (`tv-scratch-exp04b`, `resnet18_torchvision_exp04b_test/`) trong [notebooks/models/03b_resnet18_torchvision.ipynb](../../notebooks/models/03b_resnet18_torchvision.ipynb) theo đúng cấu hình `EXP-04b` để đối chứng công bằng với Custom `EXP-04b` (`resnet18_exp04b_final_test/`), **đang chờ chạy trên Colab Tesla T4**; giữ nguyên bảng đối chứng `EXP-03` ở mục 16 dưới dạng lịch sử.
+- **Bước tiếp theo cho Library:** Đã hoàn thành huấn luyện, đánh giá test và benchmark cho `TorchVision Library` theo đúng cấu hình `EXP-04b` (xem mục 19 bên dưới); giữ nguyên bảng đối chứng `EXP-03` ở mục 16 dưới dạng lịch sử.
+
+## 19. Đối chứng ResNet-18 Custom vs TorchVision Library (`EXP-04b`)
+
+### 19.1. Môi trường, cấu hình & Architecture Parity
+
+- **Notebook & Commit:** [notebooks/models/03b_resnet18_torchvision.ipynb](../../notebooks/models/03b_resnet18_torchvision.ipynb), source commit `1e523c49f70ae11083bfea8678663a90f8d78149`.
+- **Môi trường Colab:** Tesla T4 (`Python`, `PyTorch 2.14.1+cu130`, `TorchVision 0.29.1+cu130`, `CUDA 13.0`), `etl7-hiragana46-clean-v1` (`11,270 / 2,415 / 2,415`, `split_digest_sha256=e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2`, `seed=42`).
+- **Cấu hình đối chứng chung (`EXP-04b`):** `AdamW (lr=0.0003, weight_decay=0.0005)`, `CosineAnnealingLR (T_max=30, eta_min=0.00001)`, `patience=8`, `batch_size=32`, `epochs=30`, `CrossEntropyLoss (label_smoothing=0.0)`, train-only augmentation (`±5°`, `5%` translate, scale `0.95–1.05`, không flip), `weights=None` (train from scratch).
+- **Architecture Parity:** Cả hai mô hình đều có `11,200,110` tham số, `parameter_shapes_match=true`, logits shape `(2, 46)`. Khác biệt duy nhất ở khởi tạo classifier `fc` (`normal_(0, 0.01)` ở Custom vs `kaiming_uniform_` mặc định ở TorchVision) và trạng thái RNG.
+
+### 19.2. Kết quả Training, Final Test & Benchmark (`tv-scratch-exp04b`)
+
+- **Run ID:** `resnet18_etl7-hiragana46-clean-v1_tv-scratch-exp04b_s42_20261222-1830`
+- **Training:** `status=completed`, `stop_reason=max_epochs` (`30` epochs, tổng `588.4046 s`), `best_epoch=29`, `best_val_loss=0.016881083050707436`, `val_accuracy@best=99.5031%`, `max_val_accuracy=99.5031%`.
+- **Final Test (`2,415` mẫu, `epoch=29`):** `Accuracy=0.9942028985507246` (`99.4203%`, `2,401` đúng / `14` sai), `Macro Precision=0.9942555087985284` (`99.4256%`), `Macro Recall=0.9941787089038937` (`99.4179%`), `Macro F1=0.9941857272007298` (`99.4186%`).
+- **Benchmark (`Tesla T4`, `FP32`, `batch_size=32`, `warmup=10`, `timed=50`, `cuda_synchronized=true`, `forward_pass_only_excludes_preprocessing`):**
+  - `checkpoint_file_bytes`: `134,550,163` B (`128.3170 MiB`) | `weights_only_bytes`: `44,879,115` B (`42.8001 MiB`)
+  - `median_ms`: `5.3541` | `mean_ms`: `5.7646` | `min_ms`: `4.4122` | `p95_ms`: `9.1651` ms/batch
+  - `median_ms_per_sample`: `0.1673` ms | `throughput_samples_per_sec`: `5976.73` samples/s | `peak_cuda_memory_mb`: `71.5894` MiB
+- **Artifacts:** `artifacts/metrics/resnet18_torchvision_exp04b_test/` (`comparison_type=scratch_custom_vs_library`, `strictly_comparable_under_scratch_contract=true`, `warnings=[]`).
+
+### 19.3. Bảng đối chứng Custom `EXP-04b` vs Library `EXP-04b`
+
+| Metric | Custom `EXP-04b` | Library `EXP-04b` |
+|---|---:|---:|
+| Epochs trained / Best epoch | `30` / `27` | `30` / `29` |
+| Best validation loss | `0.016266` | `0.016881` |
+| Val accuracy tại best epoch | `99.4617%` | `99.5031%` |
+| Maximum val accuracy | `99.5445%` | `99.5031%` |
+| Test Accuracy | `99.3789%` | `99.4203%` |
+| Macro Precision / Recall / F1 | `99.3846%` / `99.3769%` / `99.3748%` | `99.4256%` / `99.4179%` / `99.4186%` |
+| Correct predictions / Errors | `2,400` / `15` | `2,401` / `14` |
+| Total `epoch_seconds` | `604.3047` | `588.4046` |
+| Parameters | `11,200,110` | `11,200,110` |
+| Checkpoint / Weights-only (`MiB`) | `128.3171` / `42.8001` | `128.3170` / `42.8001` |
+| Latency `median` / `mean` / `p95` (`ms/batch`) | `5.8444` / `6.7803` / `10.1480` | `5.3541` / `5.7646` / `9.1651` |
+| Throughput (`samples/s`) | `5475.34` | `5976.73` |
+| Peak CUDA memory (`MiB`) | `71.5894` | `71.5894` |
+
+- **Nhận xét & Giới hạn:** Hai mô hình có cùng kiến trúc tương ứng, số tham số (`11,200,110`) và điều kiện huấn luyện (`EXP-04b`). Bản Custom đạt `best_val_loss` thấp hơn (`0.016266` vs `0.016881`), trong khi bản Library đạt `Test Accuracy` cao hơn `0.0414` điểm phần trăm (`14` lỗi vs `15` lỗi), `Macro F1` cao hơn `0.0438` điểm phần trăm và `median latency` thấp hơn `8.39%` trong lần đo này. Khác biệt khởi tạo classification head và trạng thái RNG có thể góp phần tạo chênh lệch, nhưng chưa kết luận ý nghĩa thống kê trên một seed (`seed=42`). Cấu hình Custom giữ nguyên lựa chọn `EXP-04b` theo `min val_loss`, không chọn lại dựa trên test accuracy của Library.
+
+### 19.4. Trạng thái Migration & Bàn giao Custom (`EXP-04b`)
+
+- **Drive Migration:** Đã hoàn tất (`status=migrated`, `entry_count=4`, `conflicts=[]`, toàn bộ 12 file khớp kích thước và SHA256); `EXP-04` và `EXP-04b` đã nằm trong `artifacts/resnet18/{checkpoints,logs}/`.
+- **Reload & Handoff:** Reload thành công `best.pt` epoch `27` (`SHA256=b4d711aca0b9db8d258f20ac333fa2cbf346ae2b7e3e514a33854501623adf65`), `output_shape=[1, 46]`, `logits_finite=true`, dự đoán đúng ký tự `あ` trên mẫu `train`; `handoff_bundle.json` đã tạo tại `artifacts/metrics/resnet18_exp04b_final_test/handoff_bundle.json`. Giữ nguyên `frozen_run.json` và `metrics.json` lịch sử.
