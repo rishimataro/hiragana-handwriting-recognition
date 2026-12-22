@@ -9,11 +9,16 @@ import '../theme.dart';
 import '../widgets/ink_canvas.dart';
 
 /// Display order and names; a key the server adds later still shows, under its raw key.
+/// `_torchvision` keys are the library counterpart of the team's own model.
 const _modelNames = {
   'densenet121': 'DenseNet-121',
+  'densenet121_torchvision': 'DenseNet-121 · TorchVision',
   'resnet18': 'ResNet-18',
+  'resnet18_torchvision': 'ResNet-18 · TorchVision',
   'mobilenetv3_small': 'MobileNetV3-Small',
+  'mobilenetv3_small_torchvision': 'MobileNetV3-Small · TorchVision',
   'vgg16': 'VGG-16',
+  'vgg16_torchvision': 'VGG-16 · TorchVision',
 };
 
 class DrawScreen extends StatefulWidget {
@@ -322,6 +327,12 @@ class _ResultsPanel extends StatelessWidget {
                       prediction: p,
                     ),
                   ),
+                for (final key in _modelNames.keys)
+                  if (predictions.every((p) => p.modelKey != key))
+                    SizedBox(
+                      width: width,
+                      child: _EmptySlot(name: _name(key)),
+                    ),
               ],
             );
           },
@@ -364,6 +375,32 @@ class _Stamp extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Keeps the place of a model whose checkpoint the server has not loaded.
+class _EmptySlot extends StatelessWidget {
+  const _EmptySlot({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return PaperCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            name,
+            style: text.bodyMedium!.copyWith(fontWeight: FontWeight.w500),
+          ),
+          const SizedBox(height: 8),
+          Text('Chưa có checkpoint trên server', style: text.bodySmall),
+        ],
+      ),
+    );
+  }
 }
 
 class _PredictionCard extends StatelessWidget {

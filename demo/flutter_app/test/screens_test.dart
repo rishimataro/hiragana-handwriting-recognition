@@ -92,6 +92,8 @@ void main() {
     expect(find.text('Cả 4 model cùng đọc là あ'), findsOneWidget);
     expect(find.text('MobileNetV3-Small'), findsWidgets);
     expect(find.textContaining('18.4 ms'), findsNWidgets(4));
+    // The four library models the server did not load keep an empty slot.
+    expect(find.text('Chưa có checkpoint trên server'), findsNWidgets(4));
     // Cards follow the fixed model order, whatever order the server returns.
     final names = ['DenseNet-121', 'ResNet-18', 'MobileNetV3-Small', 'VGG-16'];
     final pos = [for (final n in names) tester.getTopLeft(find.text(n))];
@@ -101,6 +103,31 @@ void main() {
       );
     expect(readingOrder, pos);
     expect(find.text('So sánh'), findsNothing);
+  });
+
+  testWidgets('names library models next to their own version', (tester) async {
+    await pumpApp(
+      tester,
+      apiReturning(
+        http.Response(
+          jsonEncode({
+            'predictions': [
+              pred('vgg16_torchvision', 0, 'あ'),
+              pred('vgg16', 0, 'あ'),
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      ),
+    );
+
+    await drawStroke(tester);
+    await recognize(tester);
+
+    final own = tester.getTopLeft(find.text('VGG-16'));
+    final library = tester.getTopLeft(find.text('VGG-16 · TorchVision'));
+    expect(own.dy < library.dy || own.dx < library.dx, isTrue);
   });
 
   testWidgets('shows disagreement without the stamp', (tester) async {
