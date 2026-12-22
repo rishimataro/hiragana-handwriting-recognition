@@ -579,13 +579,22 @@ def test_resnet18_handoff_idempotency_and_notebook_run_all_guards(tmp_path: Path
         ("res-exp01-baseline", "RUN_EXP01 = False"),
         ("res-exp02-lr0003", "RUN_EXP02 = False"),
         ("res-exp03-aug", "RUN_EXP03 = False"),
-        ("res06-run-once", "RUN_FINAL_TEST_ONCE = False"),
-        ("res06-hiragana-figures", "REFRESH_ERROR_GALLERY = False"),
+        ("res-exp04-train", "RUN_EXP04 = False"),
+        ("res-exp04b-train", "RUN_EXP04B = False"),
+        ("res-exp04b-eval-run-once", "RUN_EXP04B_FINAL_TEST_ONCE = False"),
+        ("res-exp04b-eval-hiragana-figures", "REFRESH_EXP04B_FIGURES = False"),
     ):
         assert flag in sources[cell_id], f"Missing Run-All guard {flag!r} in {cell_id}"
     assert "20261217-1844" not in Path("notebooks/models/03_resnet18.ipynb").read_text(encoding="utf-8")
     assert "20261217-1842" in sources["res-exp02-lr0003"]
-    for cid in ("res-exp00-train", "res-exp01-baseline", "res-exp02-lr0003", "res-exp03-aug"):
+    for cid in (
+        "res-exp00-train",
+        "res-exp01-baseline",
+        "res-exp02-lr0003",
+        "res-exp03-aug",
+        "res-exp04-train",
+        "res-exp04b-train",
+    ):
         assert "    !python -u -m scripts.train \\" in sources[cid], f"Missing direct !python CLI in {cid}"
 
 
@@ -783,46 +792,31 @@ def test_resnet18_exp04_notebook_guard_and_preserved_cells(tmp_path: Path) -> No
         "res-exp02-lr0003",
         "res-exp03-aug",
         "res-exp04-header",
-        "res-exp04-config-check",
         "res-exp04-train",
-        "res-exp04-history-plots",
-        "res-exp04b-header",
-        "res-exp04b-config-check",
         "res-exp04b-train",
-        "res-exp04b-history-plots",
         "res-summary-header",
         "res-all-runs-summary",
-        "res-exp04-compare",
-        "res-exp04b-compare",
         "res06-header",
-        "res06-preflight",
-        "res06-run-once",
-        "res06-results-header",
-        "res06-read-results",
-        "res06-hiragana-figures",
-        "res-exp04b-eval-header",
         "res-exp04b-eval-preflight",
         "res-exp04b-eval-run-once",
         "res-exp04b-eval-read-results",
         "res-exp04b-eval-hiragana-figures",
         "res-exp04b-eval-compare",
         "res07-header",
-        "res07-export-reload",
         "res-exp04b-export-reload",
         "res-final-verified-summary",
-        "res-drive-migration-header",
-        "res-drive-migration",
         "res-runtime-recovery",
     ]
     assert cell_ids == expected_all_ids
 
     sources = {c.get("id"): "".join(c.get("source", [])) for c in nb["cells"]}
+    assert 'TARGET_COMMIT = "origin/feature/resnet18-exp04-adamw-cosine"' in sources["res-env-setup"]
     assert "RUN_EXP04 = False" in sources["res-exp04-train"]
     assert "!python -u -m scripts.train" in sources["res-exp04-train"]
     assert "resnet18_exp04_adamw_cosine.yaml" in sources["res-exp04-train"]
     assert "exp04_validation" in sources["res-exp04-train"]
-    assert "EXP-04b" in sources["res-exp04-compare"] or "_classify_run" in sources["res-exp04-compare"]
-    assert "unified" in sources["res-exp04-history-plots"] or "EXP04_RUN_ID" in sources["res-exp04-history-plots"]
+    assert "summarize_resnet18_validation_runs" in sources["res-all-runs-summary"]
+    assert "scripts.evaluate" not in sources["res-exp04-train"]
 
     exp04_root = tmp_path / "artifacts" / "exp04_validation"
     paths = {"clean_dir": tmp_path / "clean", "model_artifacts": tmp_path / "artifacts"}
@@ -991,28 +985,17 @@ def test_resnet18_exp04b_notebook_guard_and_preserved_cells(tmp_path: Path) -> N
     nb = json.loads(nb_path.read_text(encoding="utf-8"))
     cell_ids = [c.get("id") for c in nb["cells"]]
 
-    assert len(cell_ids) == 44
-    for cid in (
-        "res-exp04-header",
-        "res-exp04-config-check",
-        "res-exp04-train",
-        "res-exp04-history-plots",
-        "res-exp04b-header",
-        "res-exp04b-config-check",
-        "res-exp04b-train",
-        "res-exp04b-history-plots",
-    ):
+    assert len(cell_ids) == 28
+    for cid in ("res-exp04-header", "res-exp04-train", "res-exp04b-train", "res-all-runs-summary"):
         assert cid in cell_ids
 
     sources = {c.get("id"): "".join(c.get("source", [])) for c in nb["cells"]}
-    assert 'resolved_exp04b["dataset"]["version"] == "etl7-hiragana46-clean-v1"' in sources["res-exp04b-config-check"]
-    assert 'resolved_exp04b["dataset"]["name"]' not in sources["res-exp04b-config-check"]
     assert "RUN_EXP04B = False" in sources["res-exp04b-train"]
     assert "!python -u -m scripts.train" in sources["res-exp04b-train"]
     assert "resnet18_exp04b_adamw_cosine_lr0003.yaml" in sources["res-exp04b-train"]
     assert "additional_roots" in sources["res-exp04b-train"]
-    for cid in ("res-exp04b-header", "res-exp04b-config-check", "res-exp04b-train", "res-exp04b-history-plots", "res-exp04b-compare"):
-        assert "scripts.evaluate" not in sources[cid]
+    assert "verify_t4_and_config" in sources["res-exp04b-train"]
+    assert "scripts.evaluate" not in sources["res-exp04b-train"]
 
     exp04b_root = tmp_path / "artifacts" / "exp04b_validation"
     paths = {"clean_dir": tmp_path / "clean", "model_artifacts": tmp_path / "artifacts"}
@@ -1088,10 +1071,9 @@ def test_resnet18_exp04b_eval_notebook_and_guards(tmp_path: Path) -> None:
     nb = json.loads(nb_path.read_text(encoding="utf-8"))
     cell_ids = [c.get("id") for c in nb["cells"]]
 
-    assert len(cell_ids) == 44
+    assert len(cell_ids) == 28
     assert "res-exp04b-eval-hiragana-figures" in cell_ids
     assert "res-exp04b-export-reload" in cell_ids
-    assert "res-drive-migration" in cell_ids
     sources = {c.get("id"): "".join(c.get("source", [])) for c in nb["cells"]}
     assert "resnet18_exp04b_final_test" in sources["res-exp04b-eval-preflight"]
     assert "RUN_EXP04B_FINAL_TEST_ONCE = False" in sources["res-exp04b-eval-run-once"]
@@ -1101,7 +1083,6 @@ def test_resnet18_exp04b_eval_notebook_and_guards(tmp_path: Path) -> None:
     assert "EXP04B_BEST_EPOCH" in sources["res-exp04b-eval-read-results"]
     assert "REFRESH_EXP04B_FIGURES = False" in sources["res-exp04b-eval-hiragana-figures"]
     assert "render_hiragana_figures_from_saved" in sources["res-exp04b-eval-hiragana-figures"]
-    assert "APPLY_MIGRATION = False" in sources["res-drive-migration"]
     assert "build_eval_comparison_summary" in sources["res-exp04b-eval-compare"]
     assert "latency_ms" not in sources["res-exp04b-eval-compare"]
 
@@ -1284,6 +1265,7 @@ def test_resnet18_drive_migration_plan_apply_and_collision(tmp_path: Path) -> No
         file_sha256,
         resolve_resnet18_run_dirs,
         should_run_resnet18_train,
+        summarize_resnet18_validation_runs,
         verify_frozen_checkpoint,
     )
 
@@ -1296,7 +1278,7 @@ def test_resnet18_drive_migration_plan_apply_and_collision(tmp_path: Path) -> No
         log_dir.mkdir(parents=True)
         (ckpt_dir / "best.pt").write_bytes(f"best-{run_id}".encode())
         (ckpt_dir / "last.pt").write_bytes(f"last-{run_id}".encode())
-        (log_dir / "history.csv").write_text("epoch,val_loss\n27,0.016266\n", encoding="utf-8")
+        (log_dir / "history.csv").write_text("epoch,val_loss,val_accuracy\n27,0.016266,0.994617\n", encoding="utf-8")
         (log_dir / "run_metadata.json").write_text(
             json.dumps({"model_key": "resnet18", "status": "completed", "variant": variant}),
             encoding="utf-8",
@@ -1394,6 +1376,13 @@ def test_resnet18_drive_migration_plan_apply_and_collision(tmp_path: Path) -> No
 
     # Post-migration: guard still blocks re-training
     assert should_run_resnet18_train(paths, label="EXP-04b", run_flag=True, **guard_04b) is False
+
+    # Post-migration: summarize_resnet18_validation_runs classifies EXP-04 and EXP-04b cleanly without duplicates
+    summaries = summarize_resnet18_validation_runs(artifacts, plot=False)
+    assert {(s["tag"], s["run_id"]) for s in summaries} == {
+        ("EXP-04", EXP04_RUN_ID),
+        ("EXP-04b", EXP04B_RUN_ID),
+    }
 
     # Post-migration: verify_frozen_checkpoint accepts migrated path via manifest + SHA256
     verify_frozen_checkpoint(eval_out, migrated_best, model_artifacts=artifacts)

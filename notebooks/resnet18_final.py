@@ -212,6 +212,7 @@ def should_run_resnet18_train(
     output_root: str | Path | None = None,
     additional_roots: list[str | Path] | tuple[str | Path, ...] | None = None,
     exclude_smoke: bool = True,
+    verify_t4_and_config: str | None = None,
 ) -> bool:
     """Return True only when run_flag=True and no matching/incomplete run exists."""
     artifact_root = Path(output_root) if output_root is not None else Path(paths["model_artifacts"])
@@ -283,7 +284,55 @@ def should_run_resnet18_train(
         raise RuntimeError(
             f"Phát hiện thư mục run/checkpoint thiếu metadata: {info['incomplete_runs']}"
         )
+    if verify_t4_and_config is not None:
+        _verify_colab_t4_and_experiment_config(
+            paths,
+            exp_config_rel=verify_t4_and_config,
+            expected_lr=expected_lr,
+            expected_seed=expected_seed,
+        )
     return True
+
+
+def _verify_colab_t4_and_experiment_config(
+    paths: Mapping[str, Any],
+    *,
+    exp_config_rel: str,
+    expected_lr: float,
+    expected_seed: int,
+) -> None:
+    """Validate Colab T4 GPU, seed, dataset dir, and resolved experiment config before training."""
+    import importlib
+
+    from src.utils.config import compose_config
+
+    torch = importlib.import_module("torch")
+    if not torch.cuda.is_available() or "T4" not in torch.cuda.get_device_name(0):
+        raise RuntimeError("Thực nghiệm yêu cầu Colab Tesla T4 GPU; kiểm tra runtime trước khi train.")
+    if int(expected_seed) != 42:
+        raise RuntimeError(f"Seed phải là 42 theo protocol, nhận được SEED={expected_seed!r}.")
+    if not Path(paths["clean_dir"]).is_dir():
+        raise FileNotFoundError(f"Không tìm thấy dataset sạch tại {paths['clean_dir']}.")
+
+    repo_root = Path(paths.get("repo_dir", "."))
+    exp_cfg_path = repo_root / exp_config_rel
+    if not exp_cfg_path.is_file():
+        raise FileNotFoundError(f"Không tìm thấy config: {exp_cfg_path}")
+    resolved = compose_config(
+        base_config_path=repo_root / "configs/base.yaml",
+        dataset_config_path=repo_root / "configs/dataset.yaml",
+        model_config_path=repo_root / "configs/models/resnet18.yaml",
+        experiment_config_path=exp_cfg_path,
+        require_model=True,
+    )
+    if resolved["model"]["name"] != MODEL_KEY or resolved["model"]["weights"] is not None:
+        raise ValueError("Model config phải là ResNet-18 Custom (weights=None).")
+    if resolved["dataset"]["version"] != DATASET_VERSION:
+        raise ValueError(f"Dataset version phải là {DATASET_VERSION}.")
+    if not math.isclose(float(resolved["training"]["learning_rate"]), float(expected_lr), rel_tol=0.0, abs_tol=1e-12):
+        raise ValueError(
+            f"Config LR={resolved['training']['learning_rate']} không khớp expected_lr={expected_lr}."
+        )
 
 
 def reserve_final_run(output_dir: str | Path, frozen_plan: Mapping[str, Any]) -> Path:
@@ -961,3 +1010,122 @@ def apply_resnet18_drive_migration(
         raise
 
     return manifest_payload
+
+
+def _classify_resnet18_run(cfg: Mapping[str, Any], run_id: str) -> str:
+    if "smoke-exp00" in run_id:
+        return "EXP-00"
+    tr = cfg.get("training", {})
+    opt = str(tr.get("optimizer", {}).get("name", "adam")).lower()
+    sched = str(tr.get("scheduler", {}).get("name", "none")).lower()
+    lr = float(tr.get("learning_rate", 0.0))
+    aug = bool(cfg.get("dataset", {}).get("augmentation", {}).get("enabled", False))
+    if opt == "adamw" and sched == "cosine":
+        if math.isclose(lr, 0.001, rel_tol=0.0, abs_tol=1e-12):
+            return "EXP-04"
+        if math.isclose(lr, 0.0003, rel_tol=0.0, abs_tol=1e-12):
+            return "EXP-04b"
+    if math.isclose(lr, 0.001, rel_tol=0.0, abs_tol=1e-12) and not aug:
+        return "EXP-01"
+    if math.isclose(lr, 0.0003, rel_tol=0.0, abs_tol=1e-12) and not aug:
+        return "EXP-02"
+    if math.isclose(lr, 0.0003, rel_tol=0.0, abs_tol=1e-12) and aug:
+        return "EXP-03"
+    return "OTHER"
+
+
+def summarize_resnet18_validation_runs(
+    model_artifacts: str | Path,
+    *,
+    plot: bool = True,
+) -> list[dict[str, Any]]:
+    """Summarize EXP-00..EXP-04b runs from unified/legacy logs without duplicates and plot curves."""
+    import csv
+
+    artifacts_root = Path(model_artifacts)
+    seen: dict[str, Path] = {}
+    for root in (artifacts_root, artifacts_root / "exp04_validation", artifacts_root / "exp04b_validation"):
+        logs_dir = root / "logs"
+        if not logs_dir.is_dir():
+            continue
+        for run_dir in sorted(logs_dir.glob("resnet18_*")):
+            if not run_dir.is_dir():
+                continue
+            if run_dir.name in seen:
+                raise RuntimeError(f"Trùng run_id {run_dir.name}: {seen[run_dir.name]} và {run_dir}")
+            seen[run_dir.name] = run_dir
+
+    summaries: list[dict[str, Any]] = []
+    for run_id, run_dir in sorted(seen.items()):
+        meta_p = run_dir / "run_metadata.json"
+        cfg_p = run_dir / "resolved_config.yaml"
+        hist_p = run_dir / "history.csv"
+        if not meta_p.is_file() or not cfg_p.is_file() or not hist_p.is_file():
+            continue
+        meta = json.loads(meta_p.read_text(encoding="utf-8"))
+        cfg = yaml.safe_load(cfg_p.read_text(encoding="utf-8"))
+        with hist_p.open("r", encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+        if not rows:
+            continue
+
+        tag = _classify_resnet18_run(cfg, run_id)
+        best_loss = min(rows, key=lambda r: float(r["val_loss"]))
+        best_acc = max(rows, key=lambda r: float(r["val_accuracy"]))
+        total_sec = sum(float(r.get("epoch_seconds", 0.0)) for r in rows)
+        lr_val = float(cfg.get("training", {}).get("learning_rate", 0.0))
+        sched_name = str(cfg.get("training", {}).get("scheduler", {}).get("name", "none")).lower()
+
+        entry = {
+            "tag": tag,
+            "run_id": run_id,
+            "status": meta.get("status"),
+            "stop_reason": meta.get("stop_reason"),
+            "epochs": len(rows),
+            "best_epoch": int(best_loss["epoch"]),
+            "best_val_loss": float(best_loss["val_loss"]),
+            "val_acc_at_best_pct": round(float(best_loss["val_accuracy"]) * 100.0, 4),
+            "max_val_acc_pct": round(float(best_acc["val_accuracy"]) * 100.0, 4),
+            "max_val_acc_epoch": int(best_acc["epoch"]),
+            "learning_rate": lr_val,
+            "scheduler": sched_name,
+            "total_epoch_seconds": round(total_sec, 4),
+        }
+        summaries.append(entry)
+        print(
+            f"[{tag}] {run_id} | status={entry['status']} | stop={entry['stop_reason']} "
+            f"| ep={entry['epochs']} | best_ep={entry['best_epoch']} "
+            f"| best_val_loss={entry['best_val_loss']:.6f} | val_acc@best={entry['val_acc_at_best_pct']:.4f}% "
+            f"| max_val_acc={entry['max_val_acc_pct']:.4f}%@ep{entry['max_val_acc_epoch']} "
+            f"| lr={lr_val} | time={entry['total_epoch_seconds']}s"
+        )
+
+        if not plot or tag == "EXP-00":
+            continue
+        import importlib
+
+        plt = importlib.import_module("matplotlib.pyplot")
+        epochs = [int(r["epoch"]) for r in rows]
+        has_lr = sched_name != "none" and "learning_rate" in rows[0]
+        ncols = 3 if has_lr else 2
+        fig, axes = plt.subplots(1, ncols, figsize=(5.2 * ncols, 3.8))
+        fig.suptitle(f"[{tag}] {run_id}", fontsize=10, fontweight="bold")
+        axes[0].plot(epochs, [float(r["train_loss"]) for r in rows], "o-", markersize=3, label="Train Loss")
+        axes[0].plot(epochs, [float(r["val_loss"]) for r in rows], "s--", markersize=3, label="Val Loss")
+        axes[0].set_title("Loss")
+        axes[0].legend()
+        axes[0].grid(True, alpha=0.3)
+        axes[1].plot(epochs, [float(r["train_accuracy"]) * 100.0 for r in rows], "o-", markersize=3, label="Train Acc (%)")
+        axes[1].plot(epochs, [float(r["val_accuracy"]) * 100.0 for r in rows], "s--", markersize=3, label="Val Acc (%)")
+        axes[1].set_title("Accuracy (%)")
+        axes[1].legend()
+        axes[1].grid(True, alpha=0.3)
+        if has_lr:
+            axes[2].plot(epochs, [float(r["learning_rate"]) for r in rows], "d-", markersize=3, color="tab:green", label="LR")
+            axes[2].set_title("Learning Rate")
+            axes[2].legend()
+            axes[2].grid(True, alpha=0.3)
+        plt.tight_layout()
+        plt.show()
+
+    return summaries
