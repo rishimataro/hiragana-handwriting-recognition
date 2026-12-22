@@ -1,5 +1,8 @@
-# Demo dự kiến
+# Demo Hirara
 
-Phiên này chỉ tạo scaffold. Demo ưu tiên notebook [08_inference_demo](../notebooks/08_inference_demo.ipynb), dùng chung `src/inference/predictor.py` và preprocessing đã chốt.
+Vẽ một chữ Hiragana và xem tám model (bốn tự dựng, bốn TorchVision) cùng nhận dạng.
 
-TODO: tải checkpoint tin cậy, kiểm tra mapping/version, nhận ảnh mới và hiển thị dự đoán thực. Không triển khai website hoặc backend trong giai đoạn khởi tạo.
+- [server/](server/README.md): server suy luận FastAPI, dùng `src/inference/predictor.py` và preprocessing đã chốt; chạy trên máy cá nhân hoặc deploy lên Modal.
+- [flutter_app/](flutter_app/README.md): app Flutter cho web và Android.
+
+Notebook [08_inference_demo](../notebooks/08_inference_demo.ipynb) là phương án chạy không cần app.
