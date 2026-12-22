@@ -239,3 +239,33 @@ Tất cả các thí nghiệm sử dụng `etl7-hiragana46-clean-v1`, `seed=42`,
 - Về thời gian huấn luyện (`epoch_seconds` trong `history.csv`), Custom có tổng `454.9538 s` trên `23` epoch (`19.7806 s/epoch`), còn Library có tổng `186.5581 s` trên `9` epoch (`20.7287 s/epoch`). Không kết luận Library huấn luyện nhanh hơn chỉ dựa trên tổng thời gian khi số epoch chạy khác nhau (`9` vs `23`).
 - Sự khác biệt về độ chính xác có thể liên quan đến khởi tạo trọng số (lớp `fc` và trạng thái RNG), quỹ đạo tối ưu và việc early stopping dừng bản Library ở epoch `9` (so với `23` của Custom); hiện chưa đủ bằng chứng để xác định yếu tố nào là nguyên nhân trực tiếp.
 - Do mới thực nghiệm với một seed (`seed=42`), không kết luận Custom luôn vượt trội hơn Library, và không quy kết khác biệt inference latency (`3.4659` vs `7.3290 ms/batch` median) do chất lượng kiến trúc hay implementation khi chưa thực hiện benchmark lặp lại có kiểm soát giữa các phiên Colab.
+
+## 17. Thực nghiệm bổ sung `EXP-04` — `AdamW` + `CosineAnnealingLR` (chỉ validation, chờ kết quả Colab)
+
+### 17.1. Lý do thực hiện & phạm vi
+
+- **Bối cảnh:** `DenseNet-121` và `MobileNetV3-Small` đều đã khảo sát cấu hình `EXP-04` (`AdamW` + `CosineAnnealingLR` + `patience=8`), trong khi `ResNet-18 Custom` trước đó mới dừng ở `EXP-03` (`Adam` + không scheduler + `patience=5`).
+- **Mục tiêu:** Kiểm tra xem tổ hợp `AdamW` (`lr=0.001`, `weight_decay=0.0005`) + `CosineAnnealingLR` (`T_max=30`, `eta_min=1e-5`) + `patience=8` có cải thiện `validation loss` so với `EXP-03` chính thức trên **ResNet-18 Custom** (`src/models/resnet18/`) hay không.
+- **Lưu ý khoa học:** `EXP-04` thay đổi đồng thời optimizer, learning rate, weight decay, scheduler và early stopping patience; đây là thực nghiệm cấu hình kết hợp, **không** phải ablation từng yếu tố.
+- **Phạm vi hiện tại:** Chỉ thực hiện trên **ResNet-18 Custom** và chỉ train/validation (`exp04_validation`). **Chưa** chạy `Final Test` cho `EXP-04` và **chưa** chỉnh sửa/chạy lại notebook `TorchVision Library` (`03b_resnet18_torchvision.ipynb`).
+
+### 17.2. Đối chiếu cấu hình `EXP-03` với `EXP-04`
+
+| Tham số | `EXP-03` (Chính thức hiện tại) | `EXP-04` (Bổ sung — `experiments/configs/resnet18_exp04_adamw_cosine.yaml`) |
+|---|---|---|
+| Variant | `lr-0p0003-aug` | `adamw-cosine` |
+| Optimizer | `Adam` | `AdamW` |
+| Learning rate | `0.0003` | `0.001` |
+| Weight decay | `0.0` | `0.0005` |
+| Scheduler | `none` | `cosine` (`T_max=30`, `eta_min=0.00001`) |
+| Early stopping patience | `5` | `8` (`monitor=val_loss`, `mode=min`, `min_delta=0.0`) |
+| Max epochs / Batch size / Seed | `30` / `32` / `42` | `30` / `32` / `42` |
+| Train-only augmentation | `true` | `true` |
+| Loss / Label smoothing | `CrossEntropyLoss` / `0.0` | `CrossEntropyLoss` / `0.0` |
+| Dataset & Split | `etl7-hiragana46-clean-v1` (`11,270 / 2,415 / 2,415`) | `etl7-hiragana46-clean-v1` (`11,270 / 2,415 / 2,415`) |
+
+### 17.3. Tiêu chí lựa chọn & bảo toàn kết quả cũ
+
+- **Tiêu chí chính:** Chỉ so sánh bằng tập `validation` theo **`min val_loss`** (tham chiếu `EXP-03`: `best_val_loss=0.019498` tại epoch `18`, `val_accuracy=99.5859%`). Ghi thêm `val_accuracy` tại best epoch và `max val_accuracy`.
+- **Bảo toàn artifact cũ:** `EXP-04` lưu tách biệt trong `artifacts/resnet18/exp04_validation/{checkpoints,logs}/<run_id>/`, tuyệt đối không ghi đè `EXP-00`..`EXP-03`, `artifacts/metrics/resnet18_final_test/` hay kết quả đối chứng `Library`.
+- **Trạng thái hiện tại:** Đã hoàn tất cấu hình, helper guard, notebook section 8 và unit tests; **đang chờ chạy thực tế trên Google Colab Tesla T4** (không ghi số liệu giả).

@@ -675,3 +675,211 @@ def test_resnet18_torchvision_notebook_guards_and_config() -> None:
 
     full_text = "\n".join(sources.values())
     assert "--weights-mode pretrained" not in full_text
+
+
+def test_resnet18_exp04_config_composes() -> None:
+    """EXP-04 config composes cleanly with AdamW, CosineAnnealingLR, patience=8, and aug=True."""
+    from src.utils.config import compose_config
+
+    resolved = compose_config(
+        base_config_path="configs/base.yaml",
+        dataset_config_path="configs/dataset.yaml",
+        model_config_path="configs/models/resnet18.yaml",
+        experiment_config_path="experiments/configs/resnet18_exp04_adamw_cosine.yaml",
+        require_model=True,
+    )
+    assert resolved["seed"] == 42
+    assert resolved["model"]["name"] == "resnet18"
+    assert resolved["model"]["weights"] is None
+    assert resolved["experiment"]["name"] == "exp04_adamw_cosine"
+    assert resolved["experiment"]["variant"] == "adamw-cosine"
+    assert resolved["training"]["batch_size"] == 32
+    assert resolved["training"]["epochs"] == 30
+    assert resolved["training"]["learning_rate"] == pytest.approx(0.001)
+    assert resolved["training"]["optimizer"]["name"] == "adamw"
+    assert resolved["training"]["optimizer"]["weight_decay"] == pytest.approx(0.0005)
+    assert resolved["training"]["scheduler"]["name"] == "cosine"
+    assert resolved["training"]["scheduler"]["t_max"] == 30
+    assert resolved["training"]["scheduler"]["eta_min"] == pytest.approx(0.00001)
+    assert resolved["training"]["early_stopping"]["patience"] == 8
+    assert resolved["training"]["early_stopping"]["monitor"] == "val_loss"
+    assert resolved["training"]["early_stopping"]["mode"] == "min"
+    assert resolved["dataset"]["augmentation"]["enabled"] is True
+
+
+@pytest.mark.skipif(not HAS_TORCH, reason="PyTorch is not installed in this environment")
+def test_resnet18_exp04_optimizer_and_cosine_scheduler_step() -> None:
+    """EXP-04 builds AdamW + CosineAnnealingLR and decays learning rate across epochs."""
+    import torch
+
+    from src.models.resnet18.model import build_model, count_parameters
+    from src.training.optimizer import build_optimizer
+    from src.training.scheduler import build_scheduler
+    from src.utils.config import compose_config
+
+    resolved = compose_config(
+        base_config_path="configs/base.yaml",
+        dataset_config_path="configs/dataset.yaml",
+        model_config_path="configs/models/resnet18.yaml",
+        experiment_config_path="experiments/configs/resnet18_exp04_adamw_cosine.yaml",
+        require_model=True,
+    )
+    model = build_model(num_classes=46, in_channels=3)
+    assert count_parameters(model)["total_parameters"] == 11_200_110
+
+    optimizer = build_optimizer(
+        model,
+        resolved["training"]["optimizer"],
+        learning_rate=resolved["training"]["learning_rate"],
+    )
+    assert isinstance(optimizer, torch.optim.AdamW)
+    assert optimizer.param_groups[0]["lr"] == pytest.approx(0.001)
+    assert optimizer.param_groups[0]["weight_decay"] == pytest.approx(0.0005)
+
+    scheduler = build_scheduler(
+        optimizer,
+        resolved["training"]["scheduler"],
+        epochs=resolved["training"]["epochs"],
+    )
+    assert isinstance(scheduler, torch.optim.lr_scheduler.CosineAnnealingLR)
+    assert scheduler.T_max == 30
+    assert scheduler.eta_min == pytest.approx(0.00001)
+
+    lrs = [optimizer.param_groups[0]["lr"]]
+    for _ in range(30):
+        optimizer.step()
+        scheduler.step()
+        lrs.append(optimizer.param_groups[0]["lr"])
+
+    assert lrs[0] == pytest.approx(0.001)
+    assert lrs[15] < lrs[0]
+    assert lrs[30] == pytest.approx(0.00001)
+
+
+def test_resnet18_exp04_notebook_guard_and_preserved_cells(tmp_path: Path) -> None:
+    """03_resnet18.ipynb preserves all original cells, adds EXP-04 safely, and guards duplicates."""
+    import json
+
+    import yaml
+
+    from notebooks.resnet18_final import should_run_resnet18_train
+
+    nb_path = Path("notebooks/models/03_resnet18.ipynb")
+    nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    cell_ids = [c.get("id") for c in nb["cells"]]
+
+    expected_original_ids = [
+        "overview",
+        "res-env-setup",
+        "res-verify-env-source",
+        "res02-header",
+        "res02-pytest",
+        "res02-profile",
+        "res-exp00-header",
+        "res-exp00-train",
+        "res-exp01-header",
+        "res-exp01-baseline",
+        "res-exp02-exp03-header",
+        "res-exp02-lr0003",
+        "res-exp03-aug",
+        "res-summary-header",
+        "res-all-runs-summary",
+        "res06-header",
+        "res06-preflight",
+        "res06-run-once",
+        "res06-results-header",
+        "res06-read-results",
+        "res06-hiragana-figures",
+        "res07-header",
+        "res07-export-reload",
+        "res-final-verified-summary",
+        "res-runtime-recovery",
+    ]
+    assert cell_ids[: len(expected_original_ids)] == expected_original_ids
+    assert cell_ids[len(expected_original_ids) :] == [
+        "res-exp04-header",
+        "res-exp04-config-check",
+        "res-exp04-train",
+        "res-exp04-history-plots",
+        "res-exp04-compare",
+    ]
+
+    sources = {c.get("id"): "".join(c.get("source", [])) for c in nb["cells"]}
+    assert "RUN_EXP04 = False" in sources["res-exp04-train"]
+    assert "!python -u -m scripts.train" in sources["res-exp04-train"]
+    assert "resnet18_exp04_adamw_cosine.yaml" in sources["res-exp04-train"]
+    assert "exp04_validation" in sources["res-exp04-train"]
+    for cid in cell_ids[len(expected_original_ids) :]:
+        assert "scripts.evaluate" not in sources[cid]
+
+    exp04_root = tmp_path / "artifacts" / "exp04_validation"
+    paths = {"clean_dir": tmp_path / "clean", "model_artifacts": tmp_path / "artifacts"}
+
+    assert (
+        should_run_resnet18_train(
+            paths,
+            label="EXP-04",
+            run_flag=False,
+            expected_lr=0.001,
+            expected_aug=True,
+            expected_optimizer="adamw",
+            expected_scheduler="cosine",
+            expected_weight_decay=0.0005,
+            expected_variant="adamw-cosine",
+            output_root=exp04_root,
+        )
+        is False
+    )
+    assert (
+        should_run_resnet18_train(
+            paths,
+            label="EXP-04",
+            run_flag=True,
+            expected_lr=0.001,
+            expected_aug=True,
+            expected_optimizer="adamw",
+            expected_scheduler="cosine",
+            expected_weight_decay=0.0005,
+            expected_variant="adamw-cosine",
+            output_root=exp04_root,
+        )
+        is True
+    )
+
+    run_dir = exp04_root / "logs" / "resnet18_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261222-1600"
+    run_dir.mkdir(parents=True)
+    (run_dir / "run_metadata.json").write_text(
+        json.dumps({"model_key": "resnet18", "status": "completed", "variant": "adamw-cosine"}),
+        encoding="utf-8",
+    )
+    (run_dir / "resolved_config.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "seed": 42,
+                "experiment": {"variant": "adamw-cosine"},
+                "training": {
+                    "learning_rate": 0.001,
+                    "epochs": 30,
+                    "optimizer": {"name": "adamw", "weight_decay": 0.0005},
+                    "scheduler": {"name": "cosine", "t_max": 30, "eta_min": 0.00001},
+                },
+                "dataset": {"augmentation": {"enabled": True}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        should_run_resnet18_train(
+            paths,
+            label="EXP-04",
+            run_flag=True,
+            expected_lr=0.001,
+            expected_aug=True,
+            expected_optimizer="adamw",
+            expected_scheduler="cosine",
+            expected_weight_decay=0.0005,
+            expected_variant="adamw-cosine",
+            output_root=exp04_root,
+        )
+        is False
+    )

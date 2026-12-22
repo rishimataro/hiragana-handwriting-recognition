@@ -38,6 +38,10 @@ def find_matching_resnet18_run(
     expected_aug: bool,
     expected_epochs: int = 30,
     expected_seed: int = 42,
+    expected_optimizer: str | None = None,
+    expected_scheduler: str | None = None,
+    expected_weight_decay: float | None = None,
+    expected_variant: str | None = None,
     exclude_smoke: bool = True,
     checkpoints_root: Path | None = None,
 ) -> tuple[str, dict[str, Any] | None]:
@@ -69,6 +73,18 @@ def find_matching_resnet18_run(
                 and bool(cfg["dataset"]["augmentation"]["enabled"]) is bool(expected_aug)
                 and int(cfg["training"]["epochs"]) == int(expected_epochs)
             )
+            if same_cfg and expected_optimizer is not None:
+                opt_name = str(cfg.get("training", {}).get("optimizer", {}).get("name", "")).strip().lower()
+                same_cfg = opt_name == expected_optimizer.strip().lower()
+            if same_cfg and expected_scheduler is not None:
+                sched_name = str(cfg.get("training", {}).get("scheduler", {}).get("name", "none")).strip().lower()
+                same_cfg = sched_name == expected_scheduler.strip().lower()
+            if same_cfg and expected_weight_decay is not None:
+                wd = float(cfg.get("training", {}).get("optimizer", {}).get("weight_decay", 0.0))
+                same_cfg = math.isclose(wd, float(expected_weight_decay), rel_tol=0.0, abs_tol=1e-12)
+            if same_cfg and expected_variant is not None:
+                variant = str(cfg.get("experiment", {}).get("variant", meta.get("variant", ""))).strip()
+                same_cfg = variant == expected_variant.strip()
             if not same_cfg:
                 continue
             info: dict[str, Any] = {
@@ -112,10 +128,17 @@ def should_run_resnet18_train(
     expected_aug: bool,
     expected_epochs: int = 30,
     expected_seed: int = 42,
+    expected_optimizer: str | None = None,
+    expected_scheduler: str | None = None,
+    expected_weight_decay: float | None = None,
+    expected_variant: str | None = None,
+    output_root: str | Path | None = None,
     exclude_smoke: bool = True,
 ) -> bool:
     """Return True only when run_flag=True and no matching/incomplete run exists."""
-    logs_root = Path(paths["model_artifacts"]) / "logs"
+    artifact_root = Path(output_root) if output_root is not None else Path(paths["model_artifacts"])
+    logs_root = artifact_root / "logs"
+    checkpoints_root = artifact_root / "checkpoints"
 
     if not run_flag:
         if not exclude_smoke:
@@ -134,7 +157,12 @@ def should_run_resnet18_train(
                 expected_aug=expected_aug,
                 expected_epochs=expected_epochs,
                 expected_seed=expected_seed,
+                expected_optimizer=expected_optimizer,
+                expected_scheduler=expected_scheduler,
+                expected_weight_decay=expected_weight_decay,
+                expected_variant=expected_variant,
                 exclude_smoke=True,
+                checkpoints_root=checkpoints_root,
             )
             if state == "completed" and info is not None:
                 print(f"{label} đã hoàn thành ({info['run_id']}) và được khóa chống chạy trùng.")
@@ -148,13 +176,18 @@ def should_run_resnet18_train(
         expected_aug=expected_aug,
         expected_epochs=expected_epochs,
         expected_seed=expected_seed,
+        expected_optimizer=expected_optimizer,
+        expected_scheduler=expected_scheduler,
+        expected_weight_decay=expected_weight_decay,
+        expected_variant=expected_variant,
         exclude_smoke=exclude_smoke,
+        checkpoints_root=checkpoints_root,
     )
     if state == "completed" and info is not None:
         print(f"-> {label} đã hoàn thành:", info["run_id"])
         return False
     if state == "interrupted" and info is not None:
-        last_ckpt = Path(paths["model_artifacts"]) / "checkpoints" / str(info["run_id"]) / "last.pt"
+        last_ckpt = checkpoints_root / str(info["run_id"]) / "last.pt"
         print(f"-> {label} bị gián đoạn; hãy resume từ: {last_ckpt}")
         return False
     if state == "incomplete" and info is not None:
