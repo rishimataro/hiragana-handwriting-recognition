@@ -4,7 +4,7 @@ App demo theo đề xuất 0001 (`docs/decisions/0001-flutter-demo-app-and-model
 
 ## Màn hình
 
-Chỉ có một màn Vẽ: ô vẽ có đường kẻ chữ thập, hoàn tác, xóa và nút **Địa chỉ server** (biểu tượng máy chủ) để nhập `http://<IP>:8000` ngay trong app. Mỗi model có một thẻ gồm chữ đọc được, top-5 điểm softmax (chưa hiệu chỉnh) và latency CPU. Con dấu son chỉ hiện khi tất cả model cùng đọc ra một chữ. Thẻ xếp theo thứ tự cố định DenseNet-121, ResNet-18, MobileNetV3-Small, VGG-16, mỗi model kèm bản TorchVision ngay sau; model nào server chưa nạp thì hiện ô trống ghi "Chưa có checkpoint trên server" ở cuối.
+Chỉ có một màn Vẽ: ô vẽ có đường kẻ chữ thập, hoàn tác, xóa và nút **Địa chỉ server** (biểu tượng máy chủ) để nhập `http://<IP>:8000` ngay trong app. Bình thường không cần nhập: khi không nối được, app tự dò server cổng 8000 trong cùng mạng Wi-Fi (bản web dùng máy đang phát trang) rồi gửi lại. Nếu mạng có nhiều server cùng chạy, app lấy máy trả lời có địa chỉ đứng trước, khi đó hãy nhập tay. Mỗi model có một thẻ gồm chữ đọc được, top-5 điểm softmax (chưa hiệu chỉnh) và latency CPU. Con dấu son chỉ hiện khi tất cả model cùng đọc ra một chữ. Thẻ xếp theo thứ tự cố định DenseNet-121, ResNet-18, MobileNetV3-Small, VGG-16, mỗi model kèm bản TorchVision ngay sau; model nào server chưa nạp thì hiện ô trống ghi "Chưa có checkpoint trên server" ở cuối.
 
 Số liệu test chính thức không nằm trong app; xem báo cáo của từng model.
 
@@ -101,7 +101,7 @@ Cài: mở file vừa tải, cho phép **Cài ứng dụng không rõ nguồn g�
 | Server dừng khi khởi động | Checkpoint không khớp model hoặc dataset; chép lại đúng file trong bảng trên |
 | Không cài được APK | Bật cho phép cài từ nguồn không rõ cho ứng dụng đang mở file |
 
-Build lại APK (cần Flutter và Android SDK): `cd demo/flutter_app; flutter build apk --release`. Không cần `--dart-define`, vì địa chỉ server nhập trong app.
+Build lại APK (cần Flutter và Android SDK): `cd demo/flutter_app; flutter build apk --release`. Không cần `--dart-define`, vì app tự dò server.
 
 ## Kiểm thử
 
