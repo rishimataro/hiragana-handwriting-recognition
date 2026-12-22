@@ -62,11 +62,11 @@ void main() {
     await tester.tap(find.text('Nhận dạng'));
     await tester.pump();
 
-    expect(find.text('Vẽ một chữ trước khi nhận dạng'), findsOneWidget);
+    expect(find.text('Hãy viết một chữ trước khi nhận dạng'), findsOneWidget);
     expect(called, isFalse);
   });
 
-  testWidgets('shows four results and the consensus stamp', (tester) async {
+  testWidgets('groups each architecture in a dropdown', (tester) async {
     await pumpApp(
       tester,
       apiReturning(
@@ -74,7 +74,6 @@ void main() {
           jsonEncode({
             'predictions': [
               pred('vgg16', 0, 'あ'),
-              pred('mobilenetv3_small', 0, 'あ'),
               pred('resnet18', 0, 'あ'),
               pred('densenet121', 0, 'あ'),
             ],
@@ -84,50 +83,22 @@ void main() {
         ),
       ),
     );
+    final names = ['ResNet-18', 'DenseNet-121', 'MobileNetV3-Small', 'VGG-16'];
+    final tops = [for (final n in names) tester.getTopLeft(find.text(n)).dy];
+    expect(tops, [...tops]..sort());
+    expect(find.text('Model tự dựng'), findsNothing);
 
     await drawStroke(tester);
     await recognize(tester);
 
     expect(find.byKey(const Key('consensus-stamp')), findsOneWidget);
-    expect(find.text('Cả 4 model cùng đọc là あ'), findsOneWidget);
-    expect(find.text('MobileNetV3-Small'), findsWidgets);
-    expect(find.textContaining('18.4 ms'), findsNWidgets(4));
-    // The four library models the server did not load keep an empty slot.
-    expect(find.text('Chưa có checkpoint trên server'), findsNWidgets(4));
-    // Cards follow the fixed model order, whatever order the server returns.
-    final names = ['DenseNet-121', 'ResNet-18', 'MobileNetV3-Small', 'VGG-16'];
-    final pos = [for (final n in names) tester.getTopLeft(find.text(n))];
-    final readingOrder = [...pos]
-      ..sort(
-        (a, b) => a.dy != b.dy ? a.dy.compareTo(b.dy) : a.dx.compareTo(b.dx),
-      );
-    expect(readingOrder, pos);
-    expect(find.text('So sánh'), findsNothing);
-  });
-
-  testWidgets('names library models next to their own version', (tester) async {
-    await pumpApp(
-      tester,
-      apiReturning(
-        http.Response(
-          jsonEncode({
-            'predictions': [
-              pred('vgg16_torchvision', 0, 'あ'),
-              pred('vgg16', 0, 'あ'),
-            ],
-          }),
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        ),
-      ),
-    );
-
-    await drawStroke(tester);
-    await recognize(tester);
-
-    final own = tester.getTopLeft(find.text('VGG-16'));
-    final library = tester.getTopLeft(find.text('VGG-16 · TorchVision'));
-    expect(own.dy < library.dy || own.dx < library.dx, isTrue);
+    expect(find.text('Kết quả: あ (a)'), findsOneWidget);
+    await tester.tap(find.text('ResNet-18'));
+    await tester.pumpAndSettle();
+    expect(find.text('Model tự dựng'), findsOneWidget);
+    expect(find.text('Model thư viện'), findsOneWidget);
+    expect(find.textContaining('18.4 ms'), findsOneWidget);
+    expect(find.text('Chưa khả dụng'), findsOneWidget);
   });
 
   testWidgets('shows disagreement without the stamp', (tester) async {
@@ -148,43 +119,7 @@ void main() {
     await recognize(tester);
 
     expect(find.byKey(const Key('consensus-stamp')), findsNothing);
-    expect(find.text('Các model đọc khác nhau'), findsOneWidget);
-  });
-
-  testWidgets('sends requests to the server address typed in the app', (
-    tester,
-  ) async {
-    Uri? sentTo;
-    final api = HiraganaApi(
-      baseUrl: Uri.parse('http://localhost:8000'),
-      client: MockClient((request) async {
-        sentTo = request.url;
-        return http.Response(
-          jsonEncode({
-            'predictions': [pred('densenet121', 0, 'あ')],
-          }),
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        );
-      }),
-    );
-    await pumpApp(tester, api);
-
-    await tester.tap(find.byTooltip('Địa chỉ server'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'không phải url');
-    await tester.tap(find.text('Lưu'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('http://<IP>:8000'), findsWidgets);
-
-    await tester.enterText(find.byType(TextField), ' http://192.168.1.5:8000 ');
-    await tester.tap(find.text('Lưu'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
-
-    await drawStroke(tester);
-    await recognize(tester);
-    expect(sentTo, Uri.parse('http://192.168.1.5:8000/predict'));
+    expect(find.text('Các model cho kết quả khác nhau'), findsOneWidget);
   });
 
   testWidgets('shows the server error in place of results', (tester) async {

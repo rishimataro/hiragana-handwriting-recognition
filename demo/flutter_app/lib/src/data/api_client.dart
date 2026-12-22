@@ -40,19 +40,9 @@ class HiraganaApi {
     discover: findServer,
   );
 
-  /// Changeable at runtime: one shared APK talks to each member's own laptop.
+  /// Changes when discovery finds the server: one APK talks to any laptop.
   Uri baseUrl;
   final http.Client _client;
-
-  /// Parses a user-typed server address; null unless it is http(s) with a host.
-  static Uri? parseServerUrl(String text) {
-    final uri = Uri.tryParse(text.trim());
-    final ok =
-        uri != null &&
-        (uri.scheme == 'http' || uri.scheme == 'https') &&
-        uri.host.isNotEmpty;
-    return ok ? uri : null;
-  }
 
   Future<List<ModelPrediction>> predict(
     Uint8List png, {
@@ -94,7 +84,9 @@ class HiraganaApi {
       }
     }
     if (response == null) {
-      throw ApiException('Không kết nối được server nhận dạng tại $baseUrl');
+      throw const ApiException(
+        'Không kết nối được máy chủ nhận dạng. Hãy kiểm tra Wi-Fi rồi thử lại',
+      );
     }
 
     final Object? body;
@@ -102,14 +94,14 @@ class HiraganaApi {
       body = jsonDecode(utf8.decode(response.bodyBytes));
     } on FormatException {
       throw ApiException(
-        'Server trả về dữ liệu không đọc được (${response.statusCode})',
+        'Máy chủ phản hồi không hợp lệ (${response.statusCode})',
       );
     }
 
     if (response.statusCode != 200) {
       final detail = body is Map<String, dynamic> ? body['detail'] : null;
       throw ApiException(
-        detail is String ? detail : 'Server báo lỗi ${response.statusCode}',
+        detail is String ? detail : 'Máy chủ báo lỗi ${response.statusCode}',
       );
     }
 
