@@ -668,30 +668,38 @@ def test_resnet18_torchvision_notebook_guards_and_config() -> None:
     nb_path = Path("notebooks/models/03b_resnet18_torchvision.ipynb")
     assert nb_path.is_file()
     nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    cell_ids = [c.get("id") for c in nb["cells"]]
+    assert len(cell_ids) == 14
+    assert cell_ids == [
+        "overview",
+        "tv-config",
+        "tv-env-setup",
+        "tv-parity-header",
+        "tv-parity-check",
+        "tv-train-scratch-header",
+        "tv-train-scratch",
+        "tv-val-summary-header",
+        "tv-val-summary",
+        "tv-test-eval-header",
+        "tv-test-eval",
+        "tv-read-results-header",
+        "tv-read-results",
+        "tv-verified-summary",
+    ]
     sources = {c.get("id"): "".join(c.get("source", [])) for c in nb["cells"]}
 
     assert 'MODEL_NAME = "resnet18"' in sources["tv-config"]
     assert 'MODEL_CONFIG = "configs/models/resnet18.yaml"' in sources["tv-config"]
-    assert 'EXPERIMENT_CONFIG = "experiments/configs/resnet18_exp03_aug.yaml"' in sources["tv-config"]
-    assert 'CUSTOM_FINAL_METRICS_DIR = "resnet18_final_test"' in sources["tv-config"]
-    assert 'VARIANT_LABEL = "exp03"' in sources["tv-config"]
-    assert 'EXP04B_EXPERIMENT_CONFIG = "experiments/configs/resnet18_exp04b_adamw_cosine_lr0003.yaml"' in sources["tv-config"]
-    assert 'EXP04B_CUSTOM_FINAL_METRICS_DIR = "resnet18_exp04b_final_test"' in sources["tv-config"]
-    assert 'EXP04B_VARIANT_LABEL = "exp04b"' in sources["tv-config"]
+    assert 'EXPERIMENT_CONFIG = "experiments/configs/resnet18_exp04b_adamw_cosine_lr0003.yaml"' in sources["tv-config"]
+    assert 'CUSTOM_FINAL_METRICS_DIR = "resnet18_exp04b_final_test"' in sources["tv-config"]
+    assert 'VARIANT_LABEL = "exp04b"' in sources["tv-config"]
 
-    assert "RUN_TV_SCRATCH = False" in sources["tv-train-scratch"]
-    assert "!python -u -m scripts.train_library" in sources["tv-train-scratch"]
+    assert "RUN_TV_EXP04B = False" in sources["tv-train-scratch"]
+    assert "    !python -u -m scripts.train_library \\" in sources["tv-train-scratch"]
     assert "--weights-mode none" in sources["tv-train-scratch"]
-    assert "RUN_TV_EVAL_ONCE = False" in sources["tv-test-eval"]
+    assert "RUN_TV_EXP04B_EVAL_ONCE = False" in sources["tv-test-eval"]
+    assert "resnet18_*tv-scratch-exp04b*" in sources["tv-test-eval"]
     assert "scripts.evaluate_library" in sources["tv-test-eval"]
-
-    assert "RUN_TV_EXP04B = False" in sources["tv-exp04b-train"]
-    assert "!python -u -m scripts.train_library" in sources["tv-exp04b-train"]
-    assert "--weights-mode none" in sources["tv-exp04b-train"]
-    assert "RUN_TV_EXP04B_EVAL_ONCE = False" in sources["tv-exp04b-eval-once"]
-    assert "*tv-scratch-exp04b*/best.pt" in sources["tv-exp04b-eval-once"]
-    assert "EXP04B_CUSTOM_FINAL_METRICS_DIR" in sources["tv-exp04b-eval-once"]
-    assert "scripts.evaluate_library" in sources["tv-exp04b-eval-once"]
 
     full_text = "\n".join(sources.values())
     assert "--weights-mode pretrained" not in full_text
