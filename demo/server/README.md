@@ -15,7 +15,7 @@ pip install -r requirements.txt -r demo/server/requirements.txt   # torch theo p
 uvicorn demo.server.app:app --port 8000
 ```
 
-Model key: `densenet121`, `resnet18`, `mobilenetv3_small` (chưa nạp `vgg16` vì TV02 chưa hoàn tất model). Model nào thiếu `best.pt` sẽ bị bỏ qua, và server ghi cảnh báo vào log.
+Model key: `densenet121`, `resnet18`, `mobilenetv3_small`, `vgg16` và bản thư viện `<key>_torchvision` của từng model (checkpoint train từ đầu bằng `torchvision.models`, cần cài `torchvision`). Model nào thiếu `best.pt` sẽ bị bỏ qua, và server ghi cảnh báo vào log.
 
 ## API
 
