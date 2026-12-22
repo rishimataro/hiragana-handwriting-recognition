@@ -40,3 +40,17 @@ pytest demo/server
 ```
 
 Test dùng predictor giả, không cần torch hay checkpoint. CI của repo chỉ quét `tests/`, nên không chạy các test này.
+
+## Chạy trên cloud (Modal)
+
+Chạy từ gốc repository. Endpoint sau khi deploy là công khai; checkpoint nằm trong Volume riêng của workspace.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install modal
+.\.venv\Scripts\modal.exe setup
+.\.venv\Scripts\python.exe demo\server\slim_checkpoints.py
+$env:PYTHONUTF8=1; Get-ChildItem artifacts\deploy_checkpoints -Directory | ForEach-Object { .\.venv\Scripts\modal.exe volume put --force hirara-checkpoints "$($_.FullName)\best.pt" "/$($_.Name)/best.pt" }
+.\.venv\Scripts\modal.exe deploy demo\server\modal_app.py
+```
+
+Build app trỏ tới địa chỉ Modal in ra: `flutter build apk --release --dart-define=API_BASE_URL=https://<địa-chỉ>.modal.run`. Lần gọi đầu sau khi server ngủ sẽ chậm.
