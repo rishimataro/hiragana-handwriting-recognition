@@ -1068,6 +1068,9 @@ def test_resnet18_exp04b_eval_notebook_and_guards(tmp_path: Path) -> None:
     from notebooks.resnet18_final import (
         EXP04B_BEST_EPOCH,
         EXP04B_RUN_ID,
+        FROZEN_BEST_EPOCH,
+        RUN_ID,
+        build_eval_comparison_summary,
         check_final_eval_dir,
         read_final_results,
     )
@@ -1091,99 +1094,168 @@ def test_resnet18_exp04b_eval_notebook_and_guards(tmp_path: Path) -> None:
     assert "--run-benchmark" in sources["res-exp04b-eval-run-once"]
     assert "EXP04B_RUN_ID" in sources["res-exp04b-eval-read-results"]
     assert "EXP04B_BEST_EPOCH" in sources["res-exp04b-eval-read-results"]
+    assert "build_eval_comparison_summary" in sources["res-exp04b-eval-compare"]
+    assert "latency_ms" not in sources["res-exp04b-eval-compare"]
+
+    def _write_eval_bundle(
+        target_dir: Path,
+        *,
+        run_id: str,
+        epoch: int,
+        accuracy: float,
+        n_correct: int,
+        median_ms: float,
+    ) -> None:
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for name in (
+            "per_class_metrics.csv",
+            "confused_pairs.csv",
+            "misclassified_samples.csv",
+            "confusion_matrix.csv",
+            "confusion_matrix.png",
+            "error_gallery.png",
+        ):
+            (target_dir / name).write_text("ok\n", encoding="utf-8")
+        ckpt_path = str(target_dir / "best.pt")
+        (target_dir / "frozen_run.json").write_text(
+            json.dumps(
+                {
+                    "run_id": run_id,
+                    "checkpoint_path": ckpt_path,
+                    "dataset_version": "etl7-hiragana46-clean-v1",
+                    "seed": 42,
+                    "split_digest_sha256": "e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2",
+                    "checkpoint_epoch": epoch,
+                }
+            ),
+            encoding="utf-8",
+        )
+        (target_dir / "metrics.json").write_text(
+            json.dumps(
+                {
+                    "model_key": "resnet18",
+                    "run_id": run_id,
+                    "checkpoint_path": ckpt_path,
+                    "schema_version": 1,
+                    "unit": "ratio_0_1",
+                    "split": "test",
+                    "run_stage": "final",
+                    "dataset_version": "etl7-hiragana46-clean-v1",
+                    "split_digest_sha256": "e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2",
+                    "seed": 42,
+                    "checkpoint_epoch": epoch,
+                    "num_classes": 46,
+                    "n_samples": 2415,
+                    "n_correct": n_correct,
+                    "n_errors": 2415 - n_correct,
+                    "metrics": {
+                        "accuracy": accuracy,
+                        "macro_precision": accuracy,
+                        "macro_recall": accuracy,
+                        "macro_f1": accuracy,
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        matrix = [[0] * 46 for _ in range(46)]
+        matrix[0][0] = n_correct
+        matrix[0][1] = 2415 - n_correct
+        (target_dir / "confusion_matrix.json").write_text(
+            json.dumps(
+                {
+                    "model_key": "resnet18",
+                    "run_id": run_id,
+                    "split": "test",
+                    "num_classes": 46,
+                    "n_samples": 2415,
+                    "matrix": matrix,
+                }
+            ),
+            encoding="utf-8",
+        )
+        (target_dir / "benchmark.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "model_key": "resnet18",
+                    "run_id": run_id,
+                    "protocol": {
+                        "batch_size": 32,
+                        "input_shape": [32, 3, 64, 64],
+                        "dtype": "float32",
+                        "warmup_runs": 10,
+                        "timed_runs": 50,
+                    },
+                    "device": {"gpu_name": "Tesla T4"},
+                    "parameters": {
+                        "total_parameters": 11200110,
+                        "trainable_parameters": 11200110,
+                        "non_trainable_parameters": 0,
+                    },
+                    "artifact_sizes": {
+                        "checkpoint_file_bytes": 134549843,
+                        "checkpoint_file_mb": 128.3167,
+                        "weights_only_bytes": 44879115,
+                        "weights_only_mb": 42.8001,
+                    },
+                    "latency": {
+                        "unit": "ms_per_batch",
+                        "median_ms": median_ms,
+                        "mean_ms": median_ms + 0.5,
+                        "min_ms": median_ms - 0.2,
+                        "p95_ms": median_ms + 2.0,
+                        "median_ms_per_sample": round(median_ms / 32.0, 4),
+                        "throughput_samples_per_sec": round(32000.0 / median_ms, 2),
+                        "peak_cuda_memory_mb": 70.7769,
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
 
     eval_dir = tmp_path / "resnet18_exp04b_final_test"
     assert check_final_eval_dir(eval_dir) == "not_found"
 
-    # Incomplete / interrupted dir must raise FileExistsError
+    # Incomplete / interrupted dir (including missing confusion_matrix.png) must raise FileExistsError
     eval_dir.mkdir(parents=True)
     (eval_dir / "frozen_run.json").write_text("{}", encoding="utf-8")
     with pytest.raises(FileExistsError, match="thiếu/gián đoạn"):
         check_final_eval_dir(eval_dir)
 
-    # Completed dir returns 'completed' and validates via read_final_results
-    for name in (
-        "per_class_metrics.csv",
-        "confused_pairs.csv",
-        "misclassified_samples.csv",
-        "error_gallery.png",
-    ):
-        (eval_dir / name).write_text("ok\n", encoding="utf-8")
+    exp03_dir = tmp_path / "resnet18_final_test"
+    _write_eval_bundle(
+        exp03_dir,
+        run_id=RUN_ID,
+        epoch=FROZEN_BEST_EPOCH,
+        accuracy=2398 / 2415,
+        n_correct=2398,
+        median_ms=3.4659,
+    )
+    _write_eval_bundle(
+        eval_dir,
+        run_id=EXP04B_RUN_ID,
+        epoch=EXP04B_BEST_EPOCH,
+        accuracy=2405 / 2415,
+        n_correct=2405,
+        median_ms=3.5,
+    )
+    # Missing confusion_matrix.png alone must fail check_final_eval_dir
+    cm_png = eval_dir / "confusion_matrix.png"
+    cm_png.unlink()
+    with pytest.raises(FileExistsError, match="confusion_matrix.png"):
+        check_final_eval_dir(eval_dir)
+    cm_png.write_text("ok\n", encoding="utf-8")
 
-    ckpt_path = str(tmp_path / "best.pt")
-    (eval_dir / "frozen_run.json").write_text(
-        json.dumps(
-            {
-                "run_id": EXP04B_RUN_ID,
-                "checkpoint_path": ckpt_path,
-                "dataset_version": "etl7-hiragana46-clean-v1",
-                "seed": 42,
-                "split_digest_sha256": "e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2",
-                "checkpoint_epoch": EXP04B_BEST_EPOCH,
-            }
-        ),
-        encoding="utf-8",
-    )
-    (eval_dir / "metrics.json").write_text(
-        json.dumps(
-            {
-                "model_key": "resnet18",
-                "run_id": EXP04B_RUN_ID,
-                "checkpoint_path": ckpt_path,
-                "schema_version": 1,
-                "unit": "ratio_0_1",
-                "split": "test",
-                "run_stage": "final",
-                "dataset_version": "etl7-hiragana46-clean-v1",
-                "split_digest_sha256": "e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2",
-                "seed": 42,
-                "checkpoint_epoch": EXP04B_BEST_EPOCH,
-                "num_classes": 46,
-                "n_samples": 2415,
-                "n_correct": 2415,
-                "n_errors": 0,
-                "metrics": {
-                    "accuracy": 1.0,
-                    "macro_precision": 1.0,
-                    "macro_recall": 1.0,
-                    "macro_f1": 1.0,
-                },
-            }
-        ),
-        encoding="utf-8",
-    )
-    matrix = [[0] * 46 for _ in range(46)]
-    matrix[0][0] = 2415
-    (eval_dir / "confusion_matrix.json").write_text(
-        json.dumps(
-            {
-                "model_key": "resnet18",
-                "run_id": EXP04B_RUN_ID,
-                "split": "test",
-                "num_classes": 46,
-                "n_samples": 2415,
-                "matrix": matrix,
-            }
-        ),
-        encoding="utf-8",
-    )
-    (eval_dir / "benchmark.json").write_text(
-        json.dumps(
-            {
-                "model_key": "resnet18",
-                "run_id": EXP04B_RUN_ID,
-                "protocol": {
-                    "batch_size": 32,
-                    "input_shape": [32, 3, 64, 64],
-                    "dtype": "float32",
-                    "warmup_runs": 10,
-                    "timed_runs": 50,
-                },
-                "device": {"gpu_name": "Tesla T4"},
-            }
-        ),
-        encoding="utf-8",
-    )
     assert check_final_eval_dir(eval_dir) == "completed"
     loaded = read_final_results(eval_dir, run_id=EXP04B_RUN_ID, best_epoch=EXP04B_BEST_EPOCH)
     assert loaded["metrics"]["checkpoint_epoch"] == 27
+
+    summary = build_eval_comparison_summary(exp03_dir, eval_dir)
+    assert summary["EXP-03 (chính thức)"]["parameters"] == 11200110
+    assert summary["EXP-03 (chính thức)"]["checkpoint_file_mb"] == pytest.approx(128.3167)
+    assert summary["EXP-03 (chính thức)"]["weights_only_mb"] == pytest.approx(42.8001)
+    assert summary["EXP-03 (chính thức)"]["median_ms"] == pytest.approx(3.4659)
+    assert summary["EXP-03 (chính thức)"]["error_count"] == 17
+    assert summary["EXP-04b (bổ sung)"]["error_count"] == 10
+    assert summary["EXP-04b (bổ sung)"]["peak_cuda_memory_mb"] == pytest.approx(70.7769)

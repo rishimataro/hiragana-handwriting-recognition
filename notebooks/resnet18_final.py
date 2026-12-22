@@ -267,6 +267,8 @@ def check_final_eval_dir(output_dir: str | Path) -> str:
         "frozen_run.json",
         "metrics.json",
         "confusion_matrix.json",
+        "confusion_matrix.csv",
+        "confusion_matrix.png",
         "benchmark.json",
         "per_class_metrics.csv",
         "confused_pairs.csv",
@@ -347,6 +349,49 @@ def read_final_results(
     if "T4" not in str(benchmark.get("device", {}).get("gpu_name")):
         raise ValueError("benchmark: expected a Colab T4 GPU")
     return payloads
+
+
+def _format_eval_summary_entry(payloads: Mapping[str, Any]) -> dict[str, Any]:
+    """Extract comparable test and benchmark metrics using the official benchmark.json schema."""
+    m_root = payloads["metrics"]
+    m = m_root["metrics"]
+    b = payloads["benchmark"]
+    params = b["parameters"]
+    sizes = b["artifact_sizes"]
+    lat = b["latency"]
+    n_correct = int(m_root.get("n_correct", round(float(m["accuracy"]) * N_TEST_SAMPLES)))
+    n_errors = int(m_root.get("n_errors", N_TEST_SAMPLES - n_correct))
+    return {
+        "run_id": m_root["run_id"],
+        "best_epoch": m_root["checkpoint_epoch"],
+        "accuracy_pct": round(float(m["accuracy"]) * 100, 4),
+        "macro_precision_pct": round(float(m["macro_precision"]) * 100, 4),
+        "macro_recall_pct": round(float(m["macro_recall"]) * 100, 4),
+        "macro_f1_pct": round(float(m["macro_f1"]) * 100, 4),
+        "correct_count": n_correct,
+        "error_count": n_errors,
+        "parameters": params["total_parameters"],
+        "checkpoint_file_mb": sizes["checkpoint_file_mb"],
+        "weights_only_mb": sizes["weights_only_mb"],
+        "median_ms": lat["median_ms"],
+        "mean_ms": lat["mean_ms"],
+        "p95_ms": lat["p95_ms"],
+        "throughput_samples_per_sec": lat["throughput_samples_per_sec"],
+        "peak_cuda_memory_mb": lat["peak_cuda_memory_mb"],
+    }
+
+
+def build_eval_comparison_summary(
+    exp03_out: str | Path,
+    exp04b_out: str | Path,
+) -> dict[str, Any]:
+    """Compare official EXP-03 and supplementary EXP-04b test/benchmark results."""
+    r03 = read_final_results(exp03_out)
+    r04b = read_final_results(exp04b_out, run_id=EXP04B_RUN_ID, best_epoch=EXP04B_BEST_EPOCH)
+    return {
+        "EXP-03 (chính thức)": _format_eval_summary_entry(r03),
+        "EXP-04b (bổ sung)": _format_eval_summary_entry(r04b),
+    }
 
 
 def _validate_matrix(
