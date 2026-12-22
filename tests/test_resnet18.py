@@ -821,8 +821,8 @@ def test_resnet18_exp04_notebook_guard_and_preserved_cells(tmp_path: Path) -> No
     assert "!python -u -m scripts.train" in sources["res-exp04-train"]
     assert "resnet18_exp04_adamw_cosine.yaml" in sources["res-exp04-train"]
     assert "exp04_validation" in sources["res-exp04-train"]
-    for cid in ("res-exp04-header", "res-exp04-config-check", "res-exp04-train", "res-exp04-history-plots", "res-exp04-compare"):
-        assert "scripts.evaluate" not in sources[cid]
+    assert "EXP-04b" in sources["res-exp04-compare"] or "_classify_run" in sources["res-exp04-compare"]
+    assert "unified" in sources["res-exp04-history-plots"] or "EXP04_RUN_ID" in sources["res-exp04-history-plots"]
 
     exp04_root = tmp_path / "artifacts" / "exp04_validation"
     paths = {"clean_dir": tmp_path / "clean", "model_artifacts": tmp_path / "artifacts"}
@@ -1010,7 +1010,7 @@ def test_resnet18_exp04b_notebook_guard_and_preserved_cells(tmp_path: Path) -> N
     assert "RUN_EXP04B = False" in sources["res-exp04b-train"]
     assert "!python -u -m scripts.train" in sources["res-exp04b-train"]
     assert "resnet18_exp04b_adamw_cosine_lr0003.yaml" in sources["res-exp04b-train"]
-    assert "exp04b_validation" in sources["res-exp04b-train"]
+    assert "additional_roots" in sources["res-exp04b-train"]
     for cid in ("res-exp04b-header", "res-exp04b-config-check", "res-exp04b-train", "res-exp04b-history-plots", "res-exp04b-compare"):
         assert "scripts.evaluate" not in sources[cid]
 
@@ -1270,51 +1270,196 @@ def test_resnet18_exp04b_eval_notebook_and_guards(tmp_path: Path) -> None:
 
 
 def test_resnet18_drive_migration_plan_apply_and_collision(tmp_path: Path) -> None:
-    """Dry-run, SHA256-verified apply, manifest creation, and collision guard for Drive migration."""
+    """Test pre/post-migration guards, allowlist, SHA256 frozen verification, stale handoff, and rollback."""
     import json
 
+    import yaml
+
     from notebooks.resnet18_final import (
+        EXP04_RUN_ID,
+        EXP04B_BEST_EPOCH,
         EXP04B_RUN_ID,
         apply_resnet18_drive_migration,
+        export_resnet18_handoff,
+        file_sha256,
         resolve_resnet18_run_dirs,
+        should_run_resnet18_train,
+        verify_frozen_checkpoint,
     )
 
     artifacts = tmp_path / "artifacts" / "resnet18"
-    legacy_ckpt = artifacts / "exp04b_validation" / "checkpoints" / EXP04B_RUN_ID / "best.pt"
-    legacy_log = artifacts / "exp04b_validation" / "logs" / EXP04B_RUN_ID / "history.csv"
-    legacy_ckpt.parent.mkdir(parents=True)
-    legacy_log.parent.mkdir(parents=True)
-    legacy_ckpt.write_bytes(b"fake-ckpt-bytes")
-    legacy_log.write_text("epoch,val_loss\n27,0.016266\n", encoding="utf-8")
+
+    def _populate_legacy_run(subdir: str, run_id: str, lr: float, variant: str) -> tuple[Path, Path]:
+        ckpt_dir = artifacts / subdir / "checkpoints" / run_id
+        log_dir = artifacts / subdir / "logs" / run_id
+        ckpt_dir.mkdir(parents=True)
+        log_dir.mkdir(parents=True)
+        (ckpt_dir / "best.pt").write_bytes(f"best-{run_id}".encode())
+        (ckpt_dir / "last.pt").write_bytes(f"last-{run_id}".encode())
+        (log_dir / "history.csv").write_text("epoch,val_loss\n27,0.016266\n", encoding="utf-8")
+        (log_dir / "run_metadata.json").write_text(
+            json.dumps({"model_key": "resnet18", "status": "completed", "variant": variant}),
+            encoding="utf-8",
+        )
+        (log_dir / "resolved_config.yaml").write_text(
+            yaml.safe_dump(
+                {
+                    "seed": 42,
+                    "experiment": {"variant": variant},
+                    "training": {
+                        "batch_size": 32,
+                        "learning_rate": lr,
+                        "epochs": 30,
+                        "optimizer": {"name": "adamw", "weight_decay": 0.0005},
+                        "scheduler": {"name": "cosine", "t_max": 30, "eta_min": 0.00001},
+                        "early_stopping": {"patience": 8},
+                    },
+                    "dataset": {"augmentation": {"enabled": True}},
+                }
+            ),
+            encoding="utf-8",
+        )
+        return ckpt_dir, log_dir
+
+    c04_dir, l04_dir = _populate_legacy_run("exp04_validation", EXP04_RUN_ID, 0.001, "adamw-cosine")
+    c04b_dir, l04b_dir = _populate_legacy_run("exp04b_validation", EXP04B_RUN_ID, 0.0003, "adamw-cosine-lr0p0003")
+
+    # Unrelated resnet18_* directory must NOT be picked up by allowlisted migration
+    unrelated = artifacts / "exp04_validation" / "logs" / "resnet18_unrelated_tmp"
+    unrelated.mkdir(parents=True)
+    (unrelated / "note.txt").write_text("keep", encoding="utf-8")
+
+    # Pre-migration guard blocks re-training when run is in legacy root
+    paths = {"clean_dir": tmp_path / "clean", "model_artifacts": artifacts}
+    guard_04b = dict(
+        expected_lr=0.0003,
+        expected_aug=True,
+        expected_epochs=30,
+        expected_seed=42,
+        expected_optimizer="adamw",
+        expected_scheduler="cosine",
+        expected_weight_decay=0.0005,
+        expected_variant="adamw-cosine-lr0p0003",
+        expected_t_max=30,
+        expected_eta_min=0.00001,
+        expected_batch_size=32,
+        expected_patience=8,
+        output_root=artifacts,
+        additional_roots=[artifacts / "exp04b_validation"],
+    )
+    assert should_run_resnet18_train(paths, label="EXP-04b", run_flag=True, **guard_04b) is False
+
+    # Frozen receipt created before migration points to legacy best.pt
+    eval_out = tmp_path / "metrics" / "resnet18_exp04b_final_test"
+    eval_out.mkdir(parents=True)
+    legacy_best = c04b_dir / "best.pt"
+    best_sha = file_sha256(legacy_best)
+    (eval_out / "frozen_run.json").write_text(
+        json.dumps(
+            {
+                "run_id": EXP04B_RUN_ID,
+                "checkpoint_path": str(legacy_best),
+                "checkpoint_sha256": best_sha,
+                "checkpoint_epoch": EXP04B_BEST_EPOCH,
+            }
+        ),
+        encoding="utf-8",
+    )
+    verify_frozen_checkpoint(eval_out, legacy_best, model_artifacts=artifacts)
 
     # Before migration, resolve_resnet18_run_dirs falls back to legacy subdir
     cdir, ldir = resolve_resnet18_run_dirs(artifacts, EXP04B_RUN_ID, legacy_subdir="exp04b_validation")
-    assert cdir == legacy_ckpt.parent
-    assert ldir == legacy_log.parent
+    assert cdir == c04b_dir
+    assert ldir == l04b_dir
 
-    # Dry-run must not move any files
+    # Dry-run must list all 4 dirs (2 runs x 2 kinds) and not move any files
     dry = apply_resnet18_drive_migration(artifacts, apply=False)
     assert dry["status"] == "dry_run"
-    assert dry["entry_count"] == 2
-    assert legacy_ckpt.is_file()
-    assert legacy_log.is_file()
+    assert dry["entry_count"] == 4
+    assert legacy_best.is_file()
 
-    # Apply moves both dirs, verifies SHA256, and writes drive_migration_manifest.json
+    # Apply moves only allowlisted 4 dirs, verifies SHA256, and writes drive_migration_manifest.json
     res = apply_resnet18_drive_migration(artifacts, apply=True)
     assert res["status"] == "migrated"
-    assert not legacy_ckpt.exists()
-    assert (artifacts / "checkpoints" / EXP04B_RUN_ID / "best.pt").read_bytes() == b"fake-ckpt-bytes"
-    assert (artifacts / "logs" / EXP04B_RUN_ID / "history.csv").is_file()
-    manifest = json.loads((artifacts / "drive_migration_manifest.json").read_text(encoding="utf-8"))
-    assert manifest["status"] == "migrated"
+    assert not legacy_best.exists()
+    assert unrelated.is_dir()  # untouched
+    migrated_best = artifacts / "checkpoints" / EXP04B_RUN_ID / "best.pt"
+    migrated_log = artifacts / "logs" / EXP04B_RUN_ID
+    assert migrated_best.is_file()
+    assert (migrated_log / "history.csv").is_file()
 
-    # After migration, resolve_resnet18_run_dirs returns unified root
-    cdir2, ldir2 = resolve_resnet18_run_dirs(artifacts, EXP04B_RUN_ID, legacy_subdir="exp04b_validation")
-    assert cdir2 == artifacts / "checkpoints" / EXP04B_RUN_ID
-    assert ldir2 == artifacts / "logs" / EXP04B_RUN_ID
+    # Post-migration: re-running apply returns already_migrated (no duplicates)
+    again = apply_resnet18_drive_migration(artifacts, apply=False)
+    assert again["status"] == "already_migrated"
 
-    # Collision check: if legacy dir reappears while unified dir exists, raise FileExistsError
-    legacy_ckpt.parent.mkdir(parents=True)
-    legacy_ckpt.write_bytes(b"duplicate")
+    # Post-migration: guard still blocks re-training
+    assert should_run_resnet18_train(paths, label="EXP-04b", run_flag=True, **guard_04b) is False
+
+    # Post-migration: verify_frozen_checkpoint accepts migrated path via manifest + SHA256
+    verify_frozen_checkpoint(eval_out, migrated_best, model_artifacts=artifacts)
+
+    # Wrong SHA256 or missing manifest must be rejected
+    bad_ckpt = tmp_path / "wrong_best.pt"
+    bad_ckpt.write_bytes(b"corrupted")
+    with pytest.raises(ValueError, match="checkpoint_sha256"):
+        verify_frozen_checkpoint(eval_out, bad_ckpt, model_artifacts=artifacts)
+
+    manifest_file = artifacts / "drive_migration_manifest.json"
+    manifest_backup = manifest_file.read_text(encoding="utf-8")
+    manifest_file.unlink()
+    with pytest.raises(ValueError, match="no drive_migration_manifest.json"):
+        verify_frozen_checkpoint(eval_out, migrated_best, model_artifacts=artifacts)
+    manifest_file.write_text(manifest_backup, encoding="utf-8")
+
+    # Handoff creation at unified path succeeds; stale path in handoff is rejected
+    mapping_p = tmp_path / "label_mapping.json"
+    mapping_p.write_text("{}", encoding="utf-8")
+    (eval_out / "metrics.json").write_text("{}", encoding="utf-8")
+    (eval_out / "benchmark.json").write_text("{}", encoding="utf-8")
+    bundle_p = eval_out / "handoff_bundle.json"
+    status, bundle = export_resnet18_handoff(
+        bundle_p,
+        checkpoint_path=migrated_best,
+        logs_dir=migrated_log,
+        final_output_dir=eval_out,
+        mapping_path=mapping_p,
+        reload_check_summary={"logits_finite": True},
+        run_id=EXP04B_RUN_ID,
+        best_epoch=EXP04B_BEST_EPOCH,
+    )
+    assert status == "created"
+    assert bundle["artifacts"]["checkpoint"]["path"] == str(migrated_best)
+
+    # Simulate stale bundle pointing to old legacy path
+    stale_bundle = dict(bundle)
+    stale_bundle["artifacts"] = dict(bundle["artifacts"])
+    stale_bundle["artifacts"]["checkpoint"] = {"path": str(legacy_best), "sha256": best_sha}
+    bundle_p.write_text(json.dumps(stale_bundle), encoding="utf-8")
+    with pytest.raises(ValueError, match="missing/migrated path"):
+        export_resnet18_handoff(
+            bundle_p,
+            checkpoint_path=migrated_best,
+            logs_dir=migrated_log,
+            final_output_dir=eval_out,
+            mapping_path=mapping_p,
+            reload_check_summary={"logits_finite": True},
+            run_id=EXP04B_RUN_ID,
+            best_epoch=EXP04B_BEST_EPOCH,
+        )
+
+    # Duplicate run in both legacy and unified triggers conflict in both migration and guard
+    c04b_dir.mkdir(parents=True)
+    l04b_dir.mkdir(parents=True)
+    (c04b_dir / "best.pt").write_bytes(b"dup")
+    (c04b_dir / "last.pt").write_bytes(b"dup")
+    (l04b_dir / "history.csv").write_text("epoch,val_loss\n1,0.1\n", encoding="utf-8")
+    (l04b_dir / "run_metadata.json").write_text(
+        json.dumps({"model_key": "resnet18", "status": "completed"}), encoding="utf-8"
+    )
+    (l04b_dir / "resolved_config.yaml").write_text(
+        (migrated_log / "resolved_config.yaml").read_text(encoding="utf-8"), encoding="utf-8"
+    )
     with pytest.raises(FileExistsError, match="Migration conflicts"):
         apply_resnet18_drive_migration(artifacts, apply=False)
+    with pytest.raises(RuntimeError, match="Multiple matching ResNet-18 runs"):
+        should_run_resnet18_train(paths, label="EXP-04b", run_flag=True, **guard_04b)

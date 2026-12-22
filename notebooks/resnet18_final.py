@@ -18,6 +18,7 @@ from typing import Any
 import yaml
 
 RUN_ID = "resnet18_etl7-hiragana46-clean-v1_lr-0p0003-aug_s42_20261217-1852"
+EXP04_RUN_ID = "resnet18_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261222-1557"
 EXP04B_RUN_ID = "resnet18_etl7-hiragana46-clean-v1_adamw-cosine-lr0p0003_s42_20261222-1641"
 MODEL_KEY = "resnet18"
 DATASET_VERSION = "etl7-hiragana46-clean-v1"
@@ -35,28 +36,24 @@ def file_sha256(path: str | Path) -> str:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
-def find_matching_resnet18_run(
-    logs_root: Path,
+def _scan_resnet18_run_root(
+    logs_dir: Path,
+    ckpt_dir: Path,
     *,
     expected_lr: float,
     expected_aug: bool,
-    expected_epochs: int = 30,
-    expected_seed: int = 42,
-    expected_optimizer: str | None = None,
-    expected_scheduler: str | None = None,
-    expected_weight_decay: float | None = None,
-    expected_variant: str | None = None,
-    expected_t_max: int | None = None,
-    expected_eta_min: float | None = None,
-    expected_batch_size: int | None = None,
-    expected_patience: int | None = None,
-    exclude_smoke: bool = True,
-    checkpoints_root: Path | None = None,
-) -> tuple[str, dict[str, Any] | None]:
-    """Inspect existing ResNet-18 runs and halt on duplicates or incomplete artifacts."""
-    logs_dir = Path(logs_root)
-    ckpt_dir = Path(checkpoints_root) if checkpoints_root is not None else logs_dir.parent / "checkpoints"
-
+    expected_epochs: int,
+    expected_seed: int,
+    expected_optimizer: str | None,
+    expected_scheduler: str | None,
+    expected_weight_decay: float | None,
+    expected_variant: str | None,
+    expected_t_max: int | None,
+    expected_eta_min: float | None,
+    expected_batch_size: int | None,
+    expected_patience: int | None,
+    exclude_smoke: bool,
+) -> tuple[list[tuple[str, dict[str, Any]]], list[str]]:
     matches: list[tuple[str, dict[str, Any]]] = []
     incomplete_runs: list[str] = []
 
@@ -112,6 +109,8 @@ def find_matching_resnet18_run(
                 "status": meta.get("status"),
                 "meta": meta,
                 "hist": hist_p,
+                "logs_root": str(logs_dir),
+                "checkpoints_root": str(ckpt_dir),
             }
             state = "completed" if meta.get("status") == "completed" else "interrupted"
             matches.append((state, info))
@@ -123,19 +122,73 @@ def find_matching_resnet18_run(
             if exclude_smoke and "smoke-exp00" in run_ckpt_dir.name:
                 continue
             corresponding_meta = logs_dir / run_ckpt_dir.name / "run_metadata.json"
-            if not corresponding_meta.is_file() and run_ckpt_dir.name not in incomplete_runs:
+            if not corresponding_meta.is_file():
                 incomplete_runs.append(run_ckpt_dir.name)
 
-    if len(matches) > 1:
-        run_ids = [info["run_id"] for _, info in matches]
+    return matches, incomplete_runs
+
+
+def find_matching_resnet18_run(
+    logs_root: Path,
+    *,
+    expected_lr: float,
+    expected_aug: bool,
+    expected_epochs: int = 30,
+    expected_seed: int = 42,
+    expected_optimizer: str | None = None,
+    expected_scheduler: str | None = None,
+    expected_weight_decay: float | None = None,
+    expected_variant: str | None = None,
+    expected_t_max: int | None = None,
+    expected_eta_min: float | None = None,
+    expected_batch_size: int | None = None,
+    expected_patience: int | None = None,
+    exclude_smoke: bool = True,
+    checkpoints_root: Path | None = None,
+    additional_roots: list[Path] | tuple[Path, ...] | None = None,
+) -> tuple[str, dict[str, Any] | None]:
+    """Inspect existing ResNet-18 runs across unified/legacy roots and halt on duplicates or incomplete artifacts."""
+    logs_dir = Path(logs_root)
+    ckpt_dir = Path(checkpoints_root) if checkpoints_root is not None else logs_dir.parent / "checkpoints"
+    roots_to_scan: list[tuple[Path, Path]] = [(logs_dir, ckpt_dir)]
+    if additional_roots:
+        for extra in additional_roots:
+            extra_p = Path(extra)
+            roots_to_scan.append((extra_p / "logs", extra_p / "checkpoints"))
+
+    all_matches: list[tuple[str, dict[str, Any]]] = []
+    all_incomplete: list[str] = []
+    for l_dir, c_dir in roots_to_scan:
+        m, inc = _scan_resnet18_run_root(
+            l_dir,
+            c_dir,
+            expected_lr=expected_lr,
+            expected_aug=expected_aug,
+            expected_epochs=expected_epochs,
+            expected_seed=expected_seed,
+            expected_optimizer=expected_optimizer,
+            expected_scheduler=expected_scheduler,
+            expected_weight_decay=expected_weight_decay,
+            expected_variant=expected_variant,
+            expected_t_max=expected_t_max,
+            expected_eta_min=expected_eta_min,
+            expected_batch_size=expected_batch_size,
+            expected_patience=expected_patience,
+            exclude_smoke=exclude_smoke,
+        )
+        all_matches.extend(m)
+        all_incomplete.extend(inc)
+
+    if len(all_matches) > 1:
+        run_ids = [f"{info['run_id']} ({info['logs_root']})" for _, info in all_matches]
         raise RuntimeError(
             f"Multiple matching ResNet-18 runs found for the same config: {run_ids}. "
             "Resolve duplicates before launching training."
         )
-    if matches:
-        return matches[0]
-    if incomplete_runs:
-        return "incomplete", {"incomplete_runs": incomplete_runs}
+    if all_matches:
+        return all_matches[0]
+    if all_incomplete:
+        return "incomplete", {"incomplete_runs": all_incomplete}
     return "not_found", None
 
 
@@ -157,12 +210,14 @@ def should_run_resnet18_train(
     expected_batch_size: int | None = None,
     expected_patience: int | None = None,
     output_root: str | Path | None = None,
+    additional_roots: list[str | Path] | tuple[str | Path, ...] | None = None,
     exclude_smoke: bool = True,
 ) -> bool:
     """Return True only when run_flag=True and no matching/incomplete run exists."""
     artifact_root = Path(output_root) if output_root is not None else Path(paths["model_artifacts"])
     logs_root = artifact_root / "logs"
     checkpoints_root = artifact_root / "checkpoints"
+    extra_paths = [Path(p) for p in additional_roots] if additional_roots else None
 
     if not run_flag:
         if not exclude_smoke:
@@ -191,6 +246,7 @@ def should_run_resnet18_train(
                 expected_patience=expected_patience,
                 exclude_smoke=True,
                 checkpoints_root=checkpoints_root,
+                additional_roots=extra_paths,
             )
             if state == "completed" and info is not None:
                 print(f"{label} đã hoàn thành ({info['run_id']}) và được khóa chống chạy trùng.")
@@ -214,12 +270,13 @@ def should_run_resnet18_train(
         expected_patience=expected_patience,
         exclude_smoke=exclude_smoke,
         checkpoints_root=checkpoints_root,
+        additional_roots=extra_paths,
     )
     if state == "completed" and info is not None:
         print(f"-> {label} đã hoàn thành:", info["run_id"])
         return False
     if state == "interrupted" and info is not None:
-        last_ckpt = checkpoints_root / str(info["run_id"]) / "last.pt"
+        last_ckpt = Path(info["checkpoints_root"]) / str(info["run_id"]) / "last.pt"
         print(f"-> {label} bị gián đoạn; hãy resume từ: {last_ckpt}")
         return False
     if state == "incomplete" and info is not None:
@@ -250,13 +307,50 @@ def _expect(payload: Mapping[str, Any], expected: Mapping[str, Any], name: str) 
             raise ValueError(f"{name}: {field}={payload.get(field)!r}, expected {value!r}")
 
 
-def verify_frozen_checkpoint(output_dir: str | Path, checkpoint_path: str | Path) -> None:
-    """Prevent a later handoff from attaching replaced weights to earlier test metrics."""
+def verify_frozen_checkpoint(
+    output_dir: str | Path,
+    checkpoint_path: str | Path,
+    *,
+    model_artifacts: str | Path | None = None,
+) -> None:
+    """Verify frozen checkpoint SHA256 and path (allowing manifest-backed migrated paths)."""
     receipt = json.loads((Path(output_dir) / "frozen_run.json").read_text(encoding="utf-8"))
-    if str(checkpoint_path) != receipt.get("checkpoint_path"):
-        raise ValueError("checkpoint_path differs from the frozen receipt")
-    if file_sha256(checkpoint_path) != receipt.get("checkpoint_sha256"):
+    actual_sha = file_sha256(checkpoint_path)
+    expected_sha = receipt.get("checkpoint_sha256")
+    if actual_sha != expected_sha:
         raise ValueError("checkpoint_sha256 differs from the pre-test frozen receipt")
+
+    ckpt_p = Path(checkpoint_path)
+    frozen_p = Path(str(receipt.get("checkpoint_path", "")))
+    if str(checkpoint_path) == receipt.get("checkpoint_path") or ckpt_p == frozen_p:
+        return
+
+    artifacts_root = Path(model_artifacts) if model_artifacts is not None else ckpt_p.parents[2]
+    manifest_path = artifacts_root / "drive_migration_manifest.json"
+    if not manifest_path.is_file():
+        raise ValueError(
+            "checkpoint_path differs from the frozen receipt and no drive_migration_manifest.json was found"
+        )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("status") != "migrated":
+        raise ValueError(f"drive_migration_manifest.json status is {manifest.get('status')!r}, expected 'migrated'")
+
+    run_id = receipt.get("run_id")
+    matched = [
+        e
+        for e in manifest.get("entries", [])
+        if e.get("kind") == "checkpoints"
+        and e.get("run_id") == run_id
+        and Path(str(e.get("source", ""))) / "best.pt" == frozen_p
+        and Path(str(e.get("destination", ""))) / "best.pt" == ckpt_p
+    ]
+    if not matched:
+        raise ValueError(
+            f"No valid migration manifest mapping for run_id={run_id!r}: {frozen_p} -> {ckpt_p}"
+        )
+    best_entries = [f for f in matched[0].get("files", []) if f.get("relative_path") == "best.pt"]
+    if not best_entries or best_entries[0].get("sha256") != expected_sha:
+        raise ValueError("Migration manifest best.pt SHA256 does not match frozen_run.json")
 
 
 def check_final_eval_dir(output_dir: str | Path) -> str:
@@ -465,7 +559,18 @@ def export_resnet18_handoff(
             )
         existing_artifacts = existing.get("artifacts", {})
         for name, current_entry in computed_artifacts.items():
-            recorded_sha = existing_artifacts.get(name, {}).get("sha256")
+            recorded_entry = existing_artifacts.get(name, {})
+            recorded_path = recorded_entry.get("path")
+            recorded_sha = recorded_entry.get("sha256")
+            if recorded_path and not Path(str(recorded_path)).exists():
+                raise ValueError(
+                    f"Existing handoff bundle references missing/migrated path for {name}: {recorded_path}"
+                )
+            if recorded_path != current_entry["path"]:
+                raise ValueError(
+                    f"Handoff path mismatch for {name}: recorded={recorded_path!r}, "
+                    f"actual={current_entry['path']!r}"
+                )
             if recorded_sha != current_entry["sha256"]:
                 raise ValueError(
                     f"Handoff checksum mismatch for {name}: recorded={recorded_sha!r}, "
@@ -724,54 +829,67 @@ def resolve_resnet18_run_dirs(
     return root / legacy_subdir / "checkpoints" / run_id, root / legacy_subdir / "logs" / run_id
 
 
+ALLOWED_MIGRATION_RUNS: tuple[tuple[str, str], ...] = (
+    ("exp04_validation", EXP04_RUN_ID),
+    ("exp04b_validation", EXP04B_RUN_ID),
+)
+
+
 def plan_resnet18_drive_migration(
     model_artifacts: str | Path,
-    *,
-    subdirs: tuple[str, ...] = ("exp04_validation", "exp04b_validation"),
 ) -> dict[str, Any]:
-    """Inventory legacy EXP-04/EXP-04b dirs and build a dry-run migration plan with SHA256."""
+    """Inventory only the two approved EXP-04/EXP-04b runs and build a dry-run migration plan."""
     root = Path(model_artifacts)
     entries: list[dict[str, Any]] = []
     conflicts: list[str] = []
+    already_at_dest: list[str] = []
 
-    for subdir in subdirs:
-        sub_root = root / subdir
-        if not sub_root.is_dir():
-            continue
-        for kind in ("checkpoints", "logs"):
-            src_parent = sub_root / kind
-            if not src_parent.is_dir():
+    for subdir, run_id in ALLOWED_MIGRATION_RUNS:
+        for kind, required_files in (
+            ("checkpoints", ("best.pt", "last.pt")),
+            ("logs", ("history.csv", "resolved_config.yaml", "run_metadata.json")),
+        ):
+            src_dir = root / subdir / kind / run_id
+            dst_dir = root / kind / run_id
+            if not src_dir.exists():
+                if dst_dir.is_dir():
+                    already_at_dest.append(str(dst_dir))
                 continue
-            for src_dir in sorted(src_parent.glob("resnet18_*")):
-                if not src_dir.is_dir():
-                    continue
-                dst_dir = root / kind / src_dir.name
-                if dst_dir.exists():
-                    conflicts.append(f"{src_dir} -> {dst_dir} (destination already exists)")
-                files_info = [
-                    {
-                        "relative_path": str(fp.relative_to(src_dir)),
-                        "size_bytes": fp.stat().st_size,
-                        "sha256": file_sha256(fp),
-                    }
-                    for fp in sorted(src_dir.rglob("*"))
-                    if fp.is_file()
-                ]
-                entries.append(
-                    {
-                        "legacy_subdir": subdir,
-                        "kind": kind,
-                        "run_id": src_dir.name,
-                        "source": str(src_dir),
-                        "destination": str(dst_dir),
-                        "files": files_info,
-                    }
-                )
+            if dst_dir.exists():
+                conflicts.append(f"{src_dir} -> {dst_dir} (destination already exists)")
+            missing = [f for f in required_files if not (src_dir / f).is_file()]
+            if missing:
+                conflicts.append(f"{src_dir} missing required files: {missing}")
+            if kind == "logs" and (src_dir / "run_metadata.json").is_file():
+                meta = json.loads((src_dir / "run_metadata.json").read_text(encoding="utf-8"))
+                if meta.get("status") != "completed":
+                    conflicts.append(f"{src_dir} status={meta.get('status')!r}, expected 'completed'")
+            files_info = [
+                {
+                    "relative_path": str(fp.relative_to(src_dir)),
+                    "size_bytes": fp.stat().st_size,
+                    "sha256": file_sha256(fp),
+                }
+                for fp in sorted(src_dir.rglob("*"))
+                if fp.is_file()
+            ]
+            entries.append(
+                {
+                    "legacy_subdir": subdir,
+                    "kind": kind,
+                    "run_id": run_id,
+                    "source": str(src_dir),
+                    "destination": str(dst_dir),
+                    "files": files_info,
+                }
+            )
 
     return {
         "model_artifacts": str(root),
         "manifest_path": str(root / "drive_migration_manifest.json"),
+        "state_path": str(root / "drive_migration_state.json"),
         "entry_count": len(entries),
+        "already_at_destination": already_at_dest,
         "conflicts": conflicts,
         "entries": entries,
     }
@@ -781,16 +899,27 @@ def apply_resnet18_drive_migration(
     model_artifacts: str | Path,
     *,
     apply: bool = False,
-    subdirs: tuple[str, ...] = ("exp04_validation", "exp04b_validation"),
 ) -> dict[str, Any]:
-    """Migrate EXP-04/EXP-04b artifacts into unified checkpoints/logs with SHA256 rollback."""
-    plan = plan_resnet18_drive_migration(model_artifacts, subdirs=subdirs)
+    """Migrate only the two approved EXP-04/EXP-04b runs with state recovery and SHA256 rollback."""
+    root = Path(model_artifacts)
+    plan = plan_resnet18_drive_migration(root)
     if plan["conflicts"]:
-        raise FileExistsError(f"Migration conflicts detected: {plan['conflicts']}")
+        raise FileExistsError(f"Migration conflicts or invalid artifacts detected: {plan['conflicts']}")
+    if not plan["entries"]:
+        if len(plan["already_at_destination"]) == 4:
+            return {"status": "already_migrated", **plan}
+        return {"status": "nothing_to_migrate", **plan}
     if not apply:
         return {"status": "dry_run", **plan}
-    if not plan["entries"]:
-        return {"status": "nothing_to_migrate", **plan}
+
+    state_path = Path(plan["state_path"])
+    manifest_path = Path(plan["manifest_path"])
+    history_path = root / "drive_migration_history.jsonl"
+
+    state_path.write_text(
+        json.dumps({"status": "in_progress", **plan}, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
 
     moved: list[tuple[Path, Path]] = []
     try:
@@ -806,10 +935,24 @@ def apply_resnet18_drive_migration(
                 if not dst_file.is_file():
                     raise FileNotFoundError(f"Missing migrated file: {dst_file}")
                 actual_sha = file_sha256(dst_file)
-                if actual_sha != f_info["sha256"]:
+                if actual_sha != f_info["sha256"] or dst_file.stat().st_size != f_info["size_bytes"]:
                     raise ValueError(
-                        f"Checksum mismatch after move for {dst_file}: {actual_sha} != {f_info['sha256']}"
+                        f"Verification mismatch after move for {dst_file}: "
+                        f"sha={actual_sha} vs {f_info['sha256']}"
                     )
+
+        if manifest_path.is_file():
+            prev_text = manifest_path.read_text(encoding="utf-8").strip()
+            if prev_text:
+                with history_path.open("a", encoding="utf-8") as hist_f:
+                    hist_f.write(json.dumps(json.loads(prev_text), ensure_ascii=False) + "\n")
+
+        manifest_payload = {"status": "migrated", **plan}
+        manifest_path.write_text(
+            json.dumps(manifest_payload, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        state_path.unlink(missing_ok=True)
     except Exception:
         for src, dst in reversed(moved):
             if dst.exists() and not src.exists():
@@ -817,10 +960,4 @@ def apply_resnet18_drive_migration(
                 shutil.move(str(dst), str(src))
         raise
 
-    manifest_path = Path(plan["manifest_path"])
-    manifest_payload = {"status": "migrated", **plan}
-    manifest_path.write_text(
-        json.dumps(manifest_payload, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
     return manifest_payload
