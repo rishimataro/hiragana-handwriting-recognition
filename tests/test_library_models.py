@@ -217,6 +217,32 @@ def test_mobilenetv3_small_custom_and_torchvision_parity() -> None:
         assert tuple(library.eval()(torch.randn(1, 3, 64, 64)).shape) == (1, 46)
 
 
+def test_vgg16_custom_and_torchvision_contrast_and_shape() -> None:
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("torchvision")
+    from src.evaluation.benchmark import count_model_parameters
+    from src.models.library_models import build_library_model
+    from src.models.vgg16 import build_model as build_custom_vgg16
+
+    custom = build_custom_vgg16(num_classes=46)
+    library = build_library_model("vgg16", num_classes=46, weights_mode="none")
+    custom_total = count_model_parameters(custom)["total_parameters"]
+    library_total = count_model_parameters(library)["total_parameters"]
+
+    # Custom vgg16_bn_compact uses 2x2 -> 512 head; torchvision keeps 7x7 -> 4096 -> 4096.
+    assert custom_total == 15_791_598
+    assert library_total == 134_457_454
+    assert library_total > custom_total
+
+    with torch.no_grad():
+        x = torch.randn(1, 3, 64, 64)
+        out_custom = custom.eval()(x)
+        out_library = library.eval()(x)
+        assert tuple(out_custom.shape) == (1, 46)
+        assert tuple(out_library.shape) == (1, 46)
+        assert bool(torch.isfinite(out_library).all().item())
+
+
 def test_resnet18_custom_and_torchvision_parity() -> None:
     torch = pytest.importorskip("torch")
     pytest.importorskip("torchvision")
