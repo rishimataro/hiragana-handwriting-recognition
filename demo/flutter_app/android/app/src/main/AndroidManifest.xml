@@ -2,7 +2,7 @@
     <!-- Release builds need INTERNET to reach the inference server; cleartext because the LAN server is plain http. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="Hiragana 46"
+        android:label="Hirara"
         android:usesCleartextTraffic="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
