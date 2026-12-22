@@ -42,6 +42,10 @@ def find_matching_resnet18_run(
     expected_scheduler: str | None = None,
     expected_weight_decay: float | None = None,
     expected_variant: str | None = None,
+    expected_t_max: int | None = None,
+    expected_eta_min: float | None = None,
+    expected_batch_size: int | None = None,
+    expected_patience: int | None = None,
     exclude_smoke: bool = True,
     checkpoints_root: Path | None = None,
 ) -> tuple[str, dict[str, Any] | None]:
@@ -85,6 +89,18 @@ def find_matching_resnet18_run(
             if same_cfg and expected_variant is not None:
                 variant = str(cfg.get("experiment", {}).get("variant", meta.get("variant", ""))).strip()
                 same_cfg = variant == expected_variant.strip()
+            if same_cfg and expected_t_max is not None:
+                t_max = int(cfg.get("training", {}).get("scheduler", {}).get("t_max", -1))
+                same_cfg = t_max == int(expected_t_max)
+            if same_cfg and expected_eta_min is not None:
+                eta_min = float(cfg.get("training", {}).get("scheduler", {}).get("eta_min", -1.0))
+                same_cfg = math.isclose(eta_min, float(expected_eta_min), rel_tol=0.0, abs_tol=1e-12)
+            if same_cfg and expected_batch_size is not None:
+                bs = int(cfg.get("training", {}).get("batch_size", -1))
+                same_cfg = bs == int(expected_batch_size)
+            if same_cfg and expected_patience is not None:
+                patience = int(cfg.get("training", {}).get("early_stopping", {}).get("patience", -1))
+                same_cfg = patience == int(expected_patience)
             if not same_cfg:
                 continue
             info: dict[str, Any] = {
@@ -132,6 +148,10 @@ def should_run_resnet18_train(
     expected_scheduler: str | None = None,
     expected_weight_decay: float | None = None,
     expected_variant: str | None = None,
+    expected_t_max: int | None = None,
+    expected_eta_min: float | None = None,
+    expected_batch_size: int | None = None,
+    expected_patience: int | None = None,
     output_root: str | Path | None = None,
     exclude_smoke: bool = True,
 ) -> bool:
@@ -161,6 +181,10 @@ def should_run_resnet18_train(
                 expected_scheduler=expected_scheduler,
                 expected_weight_decay=expected_weight_decay,
                 expected_variant=expected_variant,
+                expected_t_max=expected_t_max,
+                expected_eta_min=expected_eta_min,
+                expected_batch_size=expected_batch_size,
+                expected_patience=expected_patience,
                 exclude_smoke=True,
                 checkpoints_root=checkpoints_root,
             )
@@ -180,6 +204,10 @@ def should_run_resnet18_train(
         expected_scheduler=expected_scheduler,
         expected_weight_decay=expected_weight_decay,
         expected_variant=expected_variant,
+        expected_t_max=expected_t_max,
+        expected_eta_min=expected_eta_min,
+        expected_batch_size=expected_batch_size,
+        expected_patience=expected_patience,
         exclude_smoke=exclude_smoke,
         checkpoints_root=checkpoints_root,
     )
