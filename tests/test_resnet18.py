@@ -979,7 +979,7 @@ def test_resnet18_exp04b_notebook_guard_and_preserved_cells(tmp_path: Path) -> N
     nb = json.loads(nb_path.read_text(encoding="utf-8"))
     cell_ids = [c.get("id") for c in nb["cells"]]
 
-    assert len(cell_ids) == 35
+    assert len(cell_ids) >= 35
     assert cell_ids[25:30] == [
         "res-exp04-header",
         "res-exp04-config-check",
@@ -987,7 +987,7 @@ def test_resnet18_exp04b_notebook_guard_and_preserved_cells(tmp_path: Path) -> N
         "res-exp04-history-plots",
         "res-exp04-compare",
     ]
-    assert cell_ids[30:] == [
+    assert cell_ids[30:35] == [
         "res-exp04b-header",
         "res-exp04b-config-check",
         "res-exp04b-train",
@@ -1002,7 +1002,7 @@ def test_resnet18_exp04b_notebook_guard_and_preserved_cells(tmp_path: Path) -> N
     assert "!python -u -m scripts.train" in sources["res-exp04b-train"]
     assert "resnet18_exp04b_adamw_cosine_lr0003.yaml" in sources["res-exp04b-train"]
     assert "exp04b_validation" in sources["res-exp04b-train"]
-    for cid in cell_ids[30:]:
+    for cid in cell_ids[30:35]:
         assert "scripts.evaluate" not in sources[cid]
 
     exp04b_root = tmp_path / "artifacts" / "exp04b_validation"
@@ -1059,3 +1059,131 @@ def test_resnet18_exp04b_notebook_guard_and_preserved_cells(tmp_path: Path) -> N
         encoding="utf-8",
     )
     assert should_run_resnet18_train(paths, label="EXP-04b", run_flag=True, **guard_kwargs) is False
+
+
+def test_resnet18_exp04b_eval_notebook_and_guards(tmp_path: Path) -> None:
+    """Verify EXP-04b supplementary evaluation cells, isolated output dir, and duplicate guard."""
+    import json
+
+    from notebooks.resnet18_final import (
+        EXP04B_BEST_EPOCH,
+        EXP04B_RUN_ID,
+        check_final_eval_dir,
+        read_final_results,
+    )
+
+    nb_path = Path("notebooks/models/03_resnet18.ipynb")
+    nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    cell_ids = [c.get("id") for c in nb["cells"]]
+
+    assert len(cell_ids) == 40
+    assert cell_ids[35:] == [
+        "res-exp04b-eval-header",
+        "res-exp04b-eval-preflight",
+        "res-exp04b-eval-run-once",
+        "res-exp04b-eval-read-results",
+        "res-exp04b-eval-compare",
+    ]
+    sources = {c.get("id"): "".join(c.get("source", [])) for c in nb["cells"]}
+    assert "resnet18_exp04b_final_test" in sources["res-exp04b-eval-preflight"]
+    assert "RUN_EXP04B_FINAL_TEST_ONCE = False" in sources["res-exp04b-eval-run-once"]
+    assert "scripts.evaluate" in sources["res-exp04b-eval-run-once"]
+    assert "--run-benchmark" in sources["res-exp04b-eval-run-once"]
+    assert "EXP04B_RUN_ID" in sources["res-exp04b-eval-read-results"]
+    assert "EXP04B_BEST_EPOCH" in sources["res-exp04b-eval-read-results"]
+
+    eval_dir = tmp_path / "resnet18_exp04b_final_test"
+    assert check_final_eval_dir(eval_dir) == "not_found"
+
+    # Incomplete / interrupted dir must raise FileExistsError
+    eval_dir.mkdir(parents=True)
+    (eval_dir / "frozen_run.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(FileExistsError, match="thiếu/gián đoạn"):
+        check_final_eval_dir(eval_dir)
+
+    # Completed dir returns 'completed' and validates via read_final_results
+    for name in (
+        "per_class_metrics.csv",
+        "confused_pairs.csv",
+        "misclassified_samples.csv",
+        "error_gallery.png",
+    ):
+        (eval_dir / name).write_text("ok\n", encoding="utf-8")
+
+    ckpt_path = str(tmp_path / "best.pt")
+    (eval_dir / "frozen_run.json").write_text(
+        json.dumps(
+            {
+                "run_id": EXP04B_RUN_ID,
+                "checkpoint_path": ckpt_path,
+                "dataset_version": "etl7-hiragana46-clean-v1",
+                "seed": 42,
+                "split_digest_sha256": "e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2",
+                "checkpoint_epoch": EXP04B_BEST_EPOCH,
+            }
+        ),
+        encoding="utf-8",
+    )
+    (eval_dir / "metrics.json").write_text(
+        json.dumps(
+            {
+                "model_key": "resnet18",
+                "run_id": EXP04B_RUN_ID,
+                "checkpoint_path": ckpt_path,
+                "schema_version": 1,
+                "unit": "ratio_0_1",
+                "split": "test",
+                "run_stage": "final",
+                "dataset_version": "etl7-hiragana46-clean-v1",
+                "split_digest_sha256": "e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2",
+                "seed": 42,
+                "checkpoint_epoch": EXP04B_BEST_EPOCH,
+                "num_classes": 46,
+                "n_samples": 2415,
+                "n_correct": 2415,
+                "n_errors": 0,
+                "metrics": {
+                    "accuracy": 1.0,
+                    "macro_precision": 1.0,
+                    "macro_recall": 1.0,
+                    "macro_f1": 1.0,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    matrix = [[0] * 46 for _ in range(46)]
+    matrix[0][0] = 2415
+    (eval_dir / "confusion_matrix.json").write_text(
+        json.dumps(
+            {
+                "model_key": "resnet18",
+                "run_id": EXP04B_RUN_ID,
+                "split": "test",
+                "num_classes": 46,
+                "n_samples": 2415,
+                "matrix": matrix,
+            }
+        ),
+        encoding="utf-8",
+    )
+    (eval_dir / "benchmark.json").write_text(
+        json.dumps(
+            {
+                "model_key": "resnet18",
+                "run_id": EXP04B_RUN_ID,
+                "protocol": {
+                    "batch_size": 32,
+                    "input_shape": [32, 3, 64, 64],
+                    "dtype": "float32",
+                    "warmup_runs": 10,
+                    "timed_runs": 50,
+                },
+                "device": {"gpu_name": "Tesla T4"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert check_final_eval_dir(eval_dir) == "completed"
+    loaded = read_final_results(eval_dir, run_id=EXP04B_RUN_ID, best_epoch=EXP04B_BEST_EPOCH)
+    assert loaded["metrics"]["checkpoint_epoch"] == 27

@@ -17,10 +17,13 @@ from typing import Any
 import yaml
 
 RUN_ID = "resnet18_etl7-hiragana46-clean-v1_lr-0p0003-aug_s42_20261217-1852"
+EXP04B_RUN_ID = "resnet18_etl7-hiragana46-clean-v1_adamw-cosine-lr0p0003_s42_20261222-1641"
 MODEL_KEY = "resnet18"
 DATASET_VERSION = "etl7-hiragana46-clean-v1"
 SPLIT_DIGEST = "e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2"
 FROZEN_BEST_EPOCH = 18
+EXP04B_BEST_EPOCH = 27
+EXP04B_TRAIN_COMMIT = "37be5730ad72b494fead4aa1eb9f6116a3130a7d"
 N_TEST_SAMPLES = 2415
 NUM_CLASSES = 46
 
@@ -255,23 +258,52 @@ def verify_frozen_checkpoint(output_dir: str | Path, checkpoint_path: str | Path
         raise ValueError("checkpoint_sha256 differs from the pre-test frozen receipt")
 
 
-def read_final_results(output_dir: str | Path) -> dict[str, Any]:
+def check_final_eval_dir(output_dir: str | Path) -> str:
+    """Return 'not_found' or 'completed'; raise if directory exists but is incomplete."""
+    target = Path(output_dir)
+    if not target.exists():
+        return "not_found"
+    required = (
+        "frozen_run.json",
+        "metrics.json",
+        "confusion_matrix.json",
+        "benchmark.json",
+        "per_class_metrics.csv",
+        "confused_pairs.csv",
+        "misclassified_samples.csv",
+        "error_gallery.png",
+    )
+    missing = [name for name in required if not (target / name).is_file()]
+    if missing:
+        raise FileExistsError(
+            f"Thư mục đánh giá {target} đã tồn tại nhưng thiếu/gián đoạn ({missing}); "
+            "kiểm tra nguyên nhân thay vì chạy đè."
+        )
+    return "completed"
+
+
+def read_final_results(
+    output_dir: str | Path,
+    *,
+    run_id: str = RUN_ID,
+    best_epoch: int = FROZEN_BEST_EPOCH,
+) -> dict[str, Any]:
     """Read saved results only; verify the frozen run, 46-class total and T4 protocol."""
     root = Path(output_dir)
     payloads = {
         name: json.loads((root / f"{name}.json").read_text(encoding="utf-8"))
         for name in ("metrics", "confusion_matrix", "benchmark")
     }
-    identity = {"model_key": MODEL_KEY, "run_id": RUN_ID}
+    identity = {"model_key": MODEL_KEY, "run_id": run_id}
     receipt = json.loads((root / "frozen_run.json").read_text(encoding="utf-8"))
     _expect(
         receipt,
         {
-            "run_id": RUN_ID,
+            "run_id": run_id,
             "dataset_version": DATASET_VERSION,
             "seed": 42,
             "split_digest_sha256": SPLIT_DIGEST,
-            "checkpoint_epoch": FROZEN_BEST_EPOCH,
+            "checkpoint_epoch": best_epoch,
         },
         "frozen_run",
     )
@@ -288,7 +320,7 @@ def read_final_results(output_dir: str | Path) -> dict[str, Any]:
             "dataset_version": DATASET_VERSION,
             "split_digest_sha256": SPLIT_DIGEST,
             "seed": 42,
-            "checkpoint_epoch": FROZEN_BEST_EPOCH,
+            "checkpoint_epoch": best_epoch,
             "num_classes": NUM_CLASSES,
             "n_samples": N_TEST_SAMPLES,
         },

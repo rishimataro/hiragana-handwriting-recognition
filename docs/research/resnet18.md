@@ -281,8 +281,31 @@ Tất cả các thí nghiệm sử dụng `etl7-hiragana46-clean-v1`, `seed=42`,
 - **Artifacts root:** `artifacts/resnet18/exp04_validation/`
 - **Kết luận `EXP-04`:** Chưa vượt qua `EXP-03` chính thức (`0.025434` > `0.019498`), giữ nguyên `EXP-03` làm checkpoint chính thức.
 
-## 18. Thực nghiệm bổ sung `EXP-04b` — Khảo sát Initial LR (`0.0003`) trên `AdamW` + `CosineAnnealingLR` (chờ kết quả Colab)
+## 18. Thực nghiệm bổ sung `EXP-04b` — Khảo sát Initial LR (`0.0003`) trên `AdamW` + `CosineAnnealingLR`
+
+### 18.1. Lý do thực hiện & cấu hình
 
 - **Lý do thực hiện:** `EXP-04` (`lr=0.001`) đạt `0.025434`, trong khi các thử nghiệm trước cho thấy `ResNet-18` hội tụ tốt hơn ở `lr=0.0003` (`EXP-02`: `0.025887`, `EXP-03`: `0.019498`) và `VGG-16` cũng sử dụng `lr=0.0003` với `AdamW + CosineAnnealingLR`.
 - **Cấu hình (`experiments/configs/resnet18_exp04b_adamw_cosine_lr0003.yaml`, variant `adamw-cosine-lr0p0003`):** Chỉ thay đổi duy nhất `training.learning_rate` từ `0.001` xuống `0.0003` so với `EXP-04`; giữ nguyên `AdamW (weight_decay=0.0005)`, `CosineAnnealingLR (t_max=30, eta_min=0.00001)`, `patience=8`, `batch_size=32`, `epochs=30`, `seed=42`, `CrossEntropyLoss`, train-only augmentation (`±5°`, `5%` translate, scale `0.95–1.05`, không flip).
-- **Lưu trữ & tiêu chí:** Lưu tách biệt tại `artifacts/resnet18/exp04b_validation/{checkpoints,logs}/<run_id>/`; chỉ so sánh trên `validation` theo `min val_loss` (`EXP-04: 0.025434`, `EXP-03 chính thức: 0.019498`). Chưa chạy `Final Test` và chưa chỉnh sửa `03b_resnet18_torchvision.ipynb`. **Đang chờ kết quả Colab Tesla T4.**
+
+### 18.2. Kết quả Training & Validation thực tế trên Google Colab Tesla T4
+
+- **Run ID:** `resnet18_etl7-hiragana46-clean-v1_adamw-cosine-lr0p0003_s42_20261222-1641`
+- **Training source commit:** `37be5730ad72b494fead4aa1eb9f6116a3130a7d`
+- **GPU / Dataset / Seed:** Tesla T4 / `etl7-hiragana46-clean-v1` / `42`
+- **Status / Stop reason:** `completed` / `max_epochs` (`30` epochs trained)
+- **Best epoch (`min val_loss`):** epoch `27` (`best_val_loss=0.016266296190463006`, `val_accuracy=99.4617%`)
+- **Maximum validation accuracy:** `99.5445%` tại epoch `28`
+- **Thời gian train (`epoch_seconds`):** tổng `604.3047 s`, trung bình `20.1435 s/epoch`
+- **Validation milestones:**
+  - Epoch `1`: `val_loss=0.134682`, `val_accuracy=96.3561%`
+  - Epoch `10`: `val_loss=0.065211`, `val_accuracy=98.0538%`
+  - Epoch `20`: `val_loss=0.017735`, `val_accuracy=99.4617%`
+  - Epoch `30`: `val_loss=0.017572`, `val_accuracy=99.5031%`
+- **Đối chiếu validation:** `EXP-04b` giảm `best_val_loss` khoảng **`16.57%`** so với `EXP-03` (`0.019498`) và **`36.05%`** so với `EXP-04` (`0.025434`). Dù `EXP-03` có `val_accuracy` tại best epoch cao hơn (`99.5859%` vs `99.4617%`), `EXP-04b` được chọn làm ứng viên đánh giá test bổ sung theo đúng tiêu chí **`min val_loss`** đã chốt trước.
+
+### 18.3. Chuẩn bị đánh giá Test & Benchmark bổ sung (`resnet18_exp04b_final_test/`)
+
+- **Checkpoint đóng băng để đánh giá:** `PATHS["model_artifacts"]/exp04b_validation/checkpoints/resnet18_etl7-hiragana46-clean-v1_adamw-cosine-lr0p0003_s42_20261222-1641/best.pt` (`epoch=27`, không dùng `last.pt` hay epoch `28`).
+- **Thư mục output tách biệt:** `PATHS["metrics"]/resnet18_exp04b_final_test/`, không ghi đè `resnet18_final_test/`, kết quả `EXP-03`, `handoff_bundle.json` hay kết quả `Custom vs Library` hiện tại.
+- **Lưu ý phương pháp:** Đây là **đánh giá test bổ sung** vì kết quả test của `EXP-03` đã được xem trước đó; không dùng kết quả test bổ sung để tiếp tục tuning hay tuyên bố một phép đánh giá độc lập hoàn toàn mới. **Đang chờ chạy đánh giá thực tế trên Colab Tesla T4.**
