@@ -4,11 +4,13 @@
 /// server so the tensor matches evaluation exactly.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import 'discovery_web.dart' if (dart.library.io) 'discovery_io.dart';
 import 'models.dart';
 
 class ApiException implements Exception {
@@ -21,8 +23,11 @@ class ApiException implements Exception {
 }
 
 class HiraganaApi {
-  HiraganaApi({required this.baseUrl, http.Client? client})
+  HiraganaApi({required this.baseUrl, http.Client? client, this.discover})
     : _client = client ?? http.Client();
+
+  /// Looks for the server when [baseUrl] does not answer.
+  final Future<Uri?> Function()? discover;
 
   /// Reads `--dart-define=API_BASE_URL=...`; defaults to a local server.
   factory HiraganaApi.fromEnvironment() => HiraganaApi(
@@ -32,6 +37,7 @@ class HiraganaApi {
         defaultValue: 'http://localhost:8000',
       ),
     ),
+    discover: findServer,
   );
 
   /// Changeable at runtime: one shared APK talks to each member's own laptop.
@@ -60,17 +66,34 @@ class HiraganaApi {
       throw ArgumentError.value(topK, 'topK', 'Must be in 1..10');
     }
 
-    final request = http.MultipartRequest('POST', baseUrl.resolve('/predict'))
-      ..fields['top_k'] = '$topK'
-      ..files.add(
-        http.MultipartFile.fromBytes('image', png, filename: 'drawing.png'),
-      );
-    if (models != null) request.fields['models'] = models.join(',');
+    Future<http.Response?> send() async {
+      final request = http.MultipartRequest('POST', baseUrl.resolve('/predict'))
+        ..fields['top_k'] = '$topK'
+        ..files.add(
+          http.MultipartFile.fromBytes('image', png, filename: 'drawing.png'),
+        );
+      if (models != null) request.fields['models'] = models.join(',');
+      try {
+        return await _client
+            .send(request)
+            .then(http.Response.fromStream)
+            .timeout(const Duration(seconds: 15));
+      } on http.ClientException {
+        return null;
+      } on TimeoutException {
+        return null;
+      }
+    }
 
-    final http.Response response;
-    try {
-      response = await http.Response.fromStream(await _client.send(request));
-    } on http.ClientException {
+    var response = await send();
+    if (response == null) {
+      final found = await discover?.call();
+      if (found != null && found != baseUrl) {
+        baseUrl = found;
+        response = await send();
+      }
+    }
+    if (response == null) {
       throw ApiException('Không kết nối được server nhận dạng tại $baseUrl');
     }
 
