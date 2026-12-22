@@ -905,6 +905,8 @@ def test_resnet18_exp04b_config_only_changes_learning_rate() -> None:
     )
 
     assert exp04b["seed"] == 42
+    assert exp04b["dataset"]["name"] == "ETL Character Database"
+    assert exp04b["dataset"]["version"] == "etl7-hiragana46-clean-v1"
     assert exp04b["model"] == exp04["model"]
     assert exp04b["experiment"]["name"] == "exp04b_adamw_cosine_lr0003"
     assert exp04b["experiment"]["variant"] == "adamw-cosine-lr0p0003"
@@ -994,6 +996,8 @@ def test_resnet18_exp04b_notebook_guard_and_preserved_cells(tmp_path: Path) -> N
     ]
 
     sources = {c.get("id"): "".join(c.get("source", [])) for c in nb["cells"]}
+    assert 'resolved_exp04b["dataset"]["version"] == "etl7-hiragana46-clean-v1"' in sources["res-exp04b-config-check"]
+    assert 'resolved_exp04b["dataset"]["name"]' not in sources["res-exp04b-config-check"]
     assert "RUN_EXP04B = False" in sources["res-exp04b-train"]
     assert "!python -u -m scripts.train" in sources["res-exp04b-train"]
     assert "resnet18_exp04b_adamw_cosine_lr0003.yaml" in sources["res-exp04b-train"]
