@@ -4,6 +4,7 @@ library;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
@@ -81,6 +82,15 @@ void _paintStrokes(
   }
 }
 
+/// Takes the finger as soon as it lands, so the page behind never scrolls instead.
+class _DrawRecognizer extends PanGestureRecognizer {
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
+  }
+}
+
 class InkCanvas extends StatelessWidget {
   const InkCanvas({super.key, required this.controller});
 
@@ -98,10 +108,21 @@ class InkCanvas extends StatelessWidget {
         );
         return Semantics(
           label: 'Ô vẽ chữ',
-          child: GestureDetector(
+          child: RawGestureDetector(
             key: const Key('ink-canvas'),
-            onPanStart: (d) => controller.begin(unit(d.localPosition)),
-            onPanUpdate: (d) => controller.extend(unit(d.localPosition)),
+            behavior: HitTestBehavior.opaque,
+            gestures: {
+              _DrawRecognizer:
+                  GestureRecognizerFactoryWithHandlers<_DrawRecognizer>(
+                    _DrawRecognizer.new,
+                    (r) => r
+                      ..dragStartBehavior = DragStartBehavior.down
+                      ..onStart = ((d) =>
+                          controller.begin(unit(d.localPosition)))
+                      ..onUpdate = ((d) =>
+                          controller.extend(unit(d.localPosition))),
+                  ),
+            },
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: Palette.card,
