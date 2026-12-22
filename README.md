@@ -68,7 +68,7 @@ experiments/   # Quy ước và cấu hình thực nghiệm có thể tái lập
 artifacts/     # Checkpoints, models, metrics, figures, logs; không commit output lớn
 tests/         # Unit/integration/fixture checks; test cần torch skip khi thiếu môi trường
 docs/          # Đặc tả, kiến trúc, protocol, workflow, backlog, nghiên cứu
-demo/          # Phạm vi demo inference tương lai
+demo/          # App demo Hirara: server FastAPI và app Flutter
 .github/       # Issue templates, PR template và CI
 ```
 

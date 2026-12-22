@@ -1,6 +1,6 @@
 # 0001 — Ứng dụng demo Flutter và phục vụ bốn mô hình qua inference API
 
-- **Trạng thái:** Proposed. Chờ nhóm xác nhận; chưa triển khai.
+- **Trạng thái:** Proposed. TV04 đã triển khai (xem mục 11); nhóm chưa xác nhận.
 - **Ngày:** 19/12/2026
 - **Người đề xuất:** TV04 @rishimataro
 - **Cần xác nhận:** TV01 @nguyenthuylinh05 (owner INT-02..06, FINAL-04), TV02, TV03
@@ -130,3 +130,13 @@ Server giới hạn kích thước ảnh (ví dụ 2 MB) và định dạng, kh�
 ## 10. Hệ quả nếu được chấp nhận
 
 Cần cập nhật `docs/ARCHITECTURE.md` (thêm thư mục `demo/`), `docs/BACKLOG.md` (EP09-02), `requirements` của server và CI. Gradio (INT-06) trở thành phương án dự phòng.
+
+## 11. Tình trạng triển khai (22/12/2026)
+
+Những điểm khác với đề xuất ban đầu; khi hai phần mâu thuẫn, lấy mục này:
+
+- App tên **Hirara**, một màn vẽ và nhận dạng, chạy tám model (bốn tự dựng, bốn TorchVision). Không hiển thị số liệu test, không có nút nhập địa chỉ server, chưa có tải ảnh.
+- API gồm `GET /health` và `POST /predict`; chưa làm `/labels` và `/models`.
+- Server deploy trên Modal (2 CPU, 4 GB RAM, tối đa một container), checkpoint nằm trong Volume riêng. Phương án dự phòng là chạy server trên laptop, app tự dò trong cùng Wi-Fi.
+- Endpoint chưa có xác thực và giới hạn tần suất. Vì vậy APK trên GitHub Release chỉ dùng LAN; bản trỏ tới cloud gửi riêng cho nhóm.
+- CI chưa chạy test của `demo/server` và Flutter; hiện chạy tay trước khi merge.
