@@ -1,0 +1,21 @@
+# RES-05 EXP-04b (bổ sung): chỉ thay đổi initial learning_rate 0.001 -> 0.0003 so với EXP-04
+# để khảo sát ảnh hưởng của initial LR trong cấu hình AdamW + CosineAnnealingLR + aug.
+experiment:
+  name: exp04b_adamw_cosine_lr0003
+  variant: adamw-cosine-lr0p0003
+  description: "RES-05 LR study on AdamW+Cosine: AdamW (lr=0.0003, weight_decay=0.0005), CosineAnnealingLR (t_max=30, eta_min=1e-5), patience=8, train-only aug."
+training:
+  epochs: 30
+  learning_rate: 0.0003
+  optimizer:
+    name: adamw
+    weight_decay: 0.0005
+  scheduler:
+    name: cosine
+    t_max: 30
+    eta_min: 0.00001
+  early_stopping:
+    patience: 8
+dataset:
+  augmentation:
+    enabled: true
