@@ -1471,3 +1471,159 @@ def test_resnet18_drive_migration_plan_apply_and_collision(tmp_path: Path) -> No
         apply_resnet18_drive_migration(artifacts, apply=False)
     with pytest.raises(RuntimeError, match="Multiple matching ResNet-18 runs"):
         should_run_resnet18_train(paths, label="EXP-04b", run_flag=True, **guard_04b)
+
+
+def test_resnet18_select_display_figures_priority_and_fallback(tmp_path: Path) -> None:
+    """Verify select_display_figures prefers Hiragana figures and falls back without duplicates."""
+    from notebooks.resnet18_final import select_display_figures
+
+    final_dir = tmp_path / "resnet18_torchvision_exp04b_test"
+    final_dir.mkdir(parents=True)
+    raw_cm = final_dir / "confusion_matrix.png"
+    raw_gal = final_dir / "error_gallery.png"
+    raw_cm.write_bytes(b"raw-cm")
+    raw_gal.write_bytes(b"raw-gal")
+
+    assert select_display_figures(final_dir) == {
+        "confusion_matrix": raw_cm,
+        "error_gallery": raw_gal,
+    }
+
+    cm_h = final_dir / "confusion_matrix_hiragana.png"
+    gal_h = final_dir / "error_gallery_hiragana.png"
+    cm_h.write_bytes(b"h-cm")
+    gal_h.write_bytes(b"h-gal")
+
+    assert select_display_figures(final_dir) == {
+        "confusion_matrix": cm_h,
+        "error_gallery": gal_h,
+    }
+
+
+def test_resnet18_hiragana_figure_titles_refresh_and_selection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify EXP-04b figure titles, refresh_figures behavior, fallback selection, and raw preservation."""
+    import csv
+    import importlib.util
+    import json
+
+    from notebooks.resnet18_final import (
+        find_japanese_font_path,
+        render_hiragana_figures_from_saved,
+        select_display_figures,
+    )
+
+    if find_japanese_font_path() is None:
+        pytest.skip("No CJK/Japanese font installed in local environment")
+    if importlib.util.find_spec("matplotlib") is None:
+        pytest.skip("matplotlib is not installed in this environment")
+
+    final_dir = tmp_path / "resnet18_torchvision_exp04b_test"
+    final_dir.mkdir(parents=True)
+    raw_cm = final_dir / "confusion_matrix.png"
+    raw_gal = final_dir / "error_gallery.png"
+    raw_cm.write_bytes(b"raw-cm")
+    raw_gal.write_bytes(b"raw-gal")
+
+    # Fallback to raw figures when Hiragana versions do not exist
+    assert select_display_figures(final_dir) == {
+        "confusion_matrix": raw_cm,
+        "error_gallery": raw_gal,
+    }
+
+    matrix = [[0] * 46 for _ in range(46)]
+    matrix[0][0] = 2401
+    matrix[0][1] = 14
+    (final_dir / "confusion_matrix.json").write_text(
+        json.dumps({"matrix": matrix}), encoding="utf-8"
+    )
+    with (final_dir / "misclassified_samples.csv").open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(
+            f,
+            fieldnames=[
+                "sample_id",
+                "true_character",
+                "true_romaji",
+                "pred_character",
+                "pred_romaji",
+                "pred_confidence",
+            ],
+        )
+        writer.writeheader()
+        writer.writerow(
+            {
+                "sample_id": "s_0001",
+                "true_character": "あ",
+                "true_romaji": "a",
+                "pred_character": "お",
+                "pred_romaji": "o",
+                "pred_confidence": "0.85",
+            }
+        )
+
+    captured_titles: list[str] = []
+    import src.evaluation.confusion_matrix as cm_mod
+
+    orig_plot = cm_mod.plot_confusion_matrix
+
+    def _spy_plot(matrix_arg, out_path, *, label_mapping=None, title="", **kwargs):  # type: ignore[no-untyped-def]
+        captured_titles.append(title)
+        return orig_plot(matrix_arg, out_path, label_mapping=label_mapping, title=title, **kwargs)
+
+    monkeypatch.setattr(cm_mod, "plot_confusion_matrix", _spy_plot)
+
+    # Render with TorchVision EXP-04b labels
+    out = render_hiragana_figures_from_saved(
+        final_dir,
+        data_root=tmp_path,
+        label_mapping_path=Path("data/manifests/label_mapping.json"),
+        model_label="ResNet-18 TorchVision",
+        experiment_label="EXP-04b",
+        refresh_figures=False,
+    )
+    cm_h = final_dir / "confusion_matrix_hiragana.png"
+    gal_h = final_dir / "error_gallery_hiragana.png"
+    assert out == {"confusion_matrix": cm_h, "error_gallery": gal_h}
+    assert cm_h.is_file() and gal_h.is_file()
+    assert captured_titles == ["ResNet-18 TorchVision (EXP-04b) — 46-Class Hiragana Confusion Matrix"]
+    # Raw figures untouched
+    assert raw_cm.read_bytes() == b"raw-cm"
+    assert raw_gal.read_bytes() == b"raw-gal"
+
+    # Prefer Hiragana figures over raw figures (no duplicates)
+    assert select_display_figures(final_dir) == {
+        "confusion_matrix": cm_h,
+        "error_gallery": gal_h,
+    }
+
+    # With refresh_figures=False, existing Hiragana files are reused without re-plotting
+    captured_titles.clear()
+    render_hiragana_figures_from_saved(
+        final_dir,
+        data_root=tmp_path,
+        label_mapping_path=Path("data/manifests/label_mapping.json"),
+        model_label="ResNet-18 Custom",
+        experiment_label="EXP-04b",
+        refresh_figures=False,
+    )
+    assert captured_titles == []
+
+    # With refresh_figures=True, both fixed Hiragana files are re-rendered with new title
+    render_hiragana_figures_from_saved(
+        final_dir,
+        data_root=tmp_path,
+        label_mapping_path=Path("data/manifests/label_mapping.json"),
+        model_label="ResNet-18 Custom",
+        experiment_label="EXP-04b",
+        refresh_figures=True,
+    )
+    assert captured_titles == ["ResNet-18 Custom (EXP-04b) — 46-Class Hiragana Confusion Matrix"]
+    # No extra files created
+    png_names = sorted(p.name for p in final_dir.glob("*.png"))
+    assert png_names == [
+        "confusion_matrix.png",
+        "confusion_matrix_hiragana.png",
+        "error_gallery.png",
+        "error_gallery_hiragana.png",
+    ]

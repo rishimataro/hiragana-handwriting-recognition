@@ -749,13 +749,34 @@ def _fit_text_to_width(draw: Any, text: str, font: Any, max_width: int) -> str:
     return (trimmed + ellipsis) if trimmed else ellipsis
 
 
+def select_display_figures(final_output_dir: str | Path) -> dict[str, Path]:
+    """Prefer Hiragana-rendered figures over raw fallback figures without duplicates."""
+    final_dir = Path(final_output_dir)
+    selected: dict[str, Path] = {}
+    for key, hiragana_name, raw_name in (
+        ("confusion_matrix", "confusion_matrix_hiragana.png", "confusion_matrix.png"),
+        ("error_gallery", "error_gallery_hiragana.png", "error_gallery.png"),
+    ):
+        hiragana_p = final_dir / hiragana_name
+        raw_p = final_dir / raw_name
+        if hiragana_p.is_file():
+            selected[key] = hiragana_p
+        elif raw_p.is_file():
+            selected[key] = raw_p
+    return selected
+
+
 def render_hiragana_figures_from_saved(
     final_output_dir: str | Path,
     *,
     data_root: str | Path,
     label_mapping_path: str | Path,
     font_path: str | Path | None = None,
+    model_label: str = "ResNet-18",
+    experiment_label: str = "EXP-03",
     refresh_error_gallery: bool = False,
+    refresh_confusion_matrix: bool = False,
+    refresh_figures: bool = False,
 ) -> dict[str, Path]:
     """Re-render presentation figures with Japanese font from saved JSON/CSV only."""
     import csv
@@ -765,7 +786,9 @@ def render_hiragana_figures_from_saved(
     final_dir = Path(final_output_dir)
     cm_out = final_dir / "confusion_matrix_hiragana.png"
     gallery_out = final_dir / "error_gallery_hiragana.png"
-    if cm_out.is_file() and gallery_out.is_file() and not refresh_error_gallery:
+    should_refresh_cm = bool(refresh_confusion_matrix or refresh_figures)
+    should_refresh_gallery = bool(refresh_error_gallery or refresh_figures)
+    if cm_out.is_file() and gallery_out.is_file() and not should_refresh_cm and not should_refresh_gallery:
         return {"confusion_matrix": cm_out, "error_gallery": gallery_out}
 
     resolved_font = find_japanese_font_path(font_path)
@@ -780,7 +803,7 @@ def render_hiragana_figures_from_saved(
 
     mapping = load_label_mapping(label_mapping_path)
 
-    if not cm_out.is_file():
+    if not cm_out.is_file() or should_refresh_cm:
         cm_payload = json.loads((final_dir / "confusion_matrix.json").read_text(encoding="utf-8"))
         matplotlib = importlib.import_module("matplotlib")
         matplotlib.use("Agg", force=True)
@@ -793,10 +816,10 @@ def render_hiragana_figures_from_saved(
             cm_payload["matrix"],
             cm_out,
             label_mapping=mapping,
-            title="ResNet-18 (EXP-03) — 46-Class Hiragana Confusion Matrix",
+            title=f"{model_label} ({experiment_label}) — 46-Class Hiragana Confusion Matrix",
         )
 
-    if not gallery_out.is_file() or refresh_error_gallery:
+    if not gallery_out.is_file() or should_refresh_gallery:
         pil_image = importlib.import_module("PIL.Image")
         pil_draw = importlib.import_module("PIL.ImageDraw")
         pil_font = importlib.import_module("PIL.ImageFont")
@@ -825,7 +848,7 @@ def render_hiragana_figures_from_saved(
         draw = pil_draw.Draw(canvas)
         draw.text(
             (pad, 10),
-            f"ResNet-18 Misclassified Samples ({len(selected)}/{len(errors)}) — display-only softmax",
+            f"{model_label} ({experiment_label}) Misclassified Samples ({len(selected)}/{len(errors)}) — display-only softmax",
             fill=(20, 20, 20),
             font=title_font,
         )
