@@ -86,45 +86,54 @@ Tất cả các run dùng chung dataset **`etl7-hiragana46-clean-v1`** (`11,270`
 | **EXP-02** | [vgg16_exp02_lr0003.yaml](../../experiments/configs/vgg16_exp02_lr0003.yaml) | Adam `0.0003` | `30 / 9` (`early_stop`) | `false` | `vgg16_etl7-hiragana46-clean-v1_baseline_s42_20261216-1715` | `0.0327` / `0.9901` (epoch 4) | Đã ghi nhận |
 | **EXP-03 (run 1)** | [vgg16_exp03_aug.yaml](../../experiments/configs/vgg16_exp03_aug.yaml) | Adam `0.001` | `30 / 23` (`early_stop`) | `true` | `vgg16_etl7-hiragana46-clean-v1_baseline-aug_s42_20261216-1720` | `0.0290` / `0.9917` (epoch 18) | Đã ghi nhận |
 | **EXP-03 (run 2)** | [vgg16_exp03_aug.yaml](../../experiments/configs/vgg16_exp03_aug.yaml) | Adam `0.001` | `30 / 16` (`early_stop`) | `true` | `vgg16_etl7-hiragana46-clean-v1_baseline-aug_s42_20261216-1758` | `0.0395` / `0.9896` (epoch 11) | Lần test cũ (`98.80%`, `29` lỗi) |
-| **EXP-04 (SELECTED)** | [vgg16_exp04_adamw_cosine.yaml](../../experiments/configs/vgg16_exp04_adamw_cosine.yaml) | **AdamW `0.0003`, `wd=0.0005`, Cosine** | `30 / 12` (`early_stop`) | `false` | `vgg16_exp04_adamw_cosine_s42` | **`0.019021` / `0.994617`** (epoch 7) | **Chọn bằng `val_loss` thấp nhất, đã freeze & chạy final test** |
+| **EXP-04 (30/30 ep, SELECTED)** | [vgg16_exp04_adamw_cosine.yaml](../../experiments/configs/vgg16_exp04_adamw_cosine.yaml) | **AdamW `0.0003`, `wd=0.0005`, Cosine** | **`30 / 30`** (`max_epochs`) | `false` | `vgg16_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261222-0739` | **`0.007747` / `0.998344`** (epoch 25, `train_acc=100%`) | **Mới nhất — chọn bằng `val_loss` thấp nhất, đã freeze & chạy final test** |
+| **EXP-01 (30/30 ep)** | [vgg16_exp01_baseline.yaml](../../experiments/configs/vgg16_exp01_baseline.yaml) | Adam `0.001` | `30 / 30` (`max_epochs`) | `false` | `vgg16_etl7-hiragana46-clean-v1_baseline_s42_20261222-0714` | `0.030779` / `0.992961` (epoch 21) | Đã chạy đủ 30/30 (`804.77 s`) |
+| **EXP-02 (30/30 ep)** | [vgg16_exp02_lr0003.yaml](../../experiments/configs/vgg16_exp02_lr0003.yaml) | Adam `0.0003` | `30 / 30` (`max_epochs`) | `false` | `vgg16_etl7-hiragana46-clean-v1_lr-0p0003_s42_20261222-0722` | `0.009718` / `0.996273` (epoch 23) | Đã chạy đủ 30/30 (`796.73 s`) |
+| **EXP-03 (30/30 ep)** | [vgg16_exp03_aug.yaml](../../experiments/configs/vgg16_exp03_aug.yaml) | Adam `0.001` | `30 / 30` (`max_epochs`) | `true` | `vgg16_etl7-hiragana46-clean-v1_baseline-aug_s42_20261222-0728` | `0.026559` / `0.993789` (epoch 28) | Đã chạy đủ 30/30 (`904.63 s`) |
+| **EXP-04 (cũ, early stop)** | [vgg16_exp04_adamw_cosine.yaml](../../experiments/configs/vgg16_exp04_adamw_cosine.yaml) | AdamW `0.0003`, `wd=0.0005`, Cosine | `30 / 12` (`early_stop`) | `false` | `vgg16_exp04_adamw_cosine_s42` | `0.019021` / `0.994617` (epoch 7) | Lưu lịch sử (`23/2415` lỗi) |
 
 > **Giải trình kỹ thuật về sai lệch nhỏ giữa các lần chạy cùng `seed=42`:** khi huấn luyện trên Tesla T4 (`PyTorch 2.14.1+cu130`), PyTorch phát cảnh báo:
 > `UserWarning: adaptive_avg_pool2d_backward_cuda does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'.`
 > Đây là nguyên nhân chính khiến hai lần chạy cùng `seed=42` (ví dụ `EXP-03` run 1 vs run 2) không thể khớp bit-for-bit trên GPU.
 
-## Kết quả final test chính thức — `EXP-04` (`2026-12-19`, frozen before test)
+## Kết quả final test mới nhất — `EXP-04` 30/30 epochs (`2026-12-23`, frozen before test)
 
-- **Run ID:** `vgg16_exp04_adamw_cosine_s42` (chọn trước khi test bằng **`val_loss = 0.019021`** thấp nhất, giảm **34.4%** so với `EXP-03` `0.0290` và **36.5%** so với `EXP-01` `0.0300`).
-- **Source commit (training):** `6857dd2` (`develop`).
-- **Freeze timestamp (UTC):** `2026-12-18T19:18:01.500287+00:00` (trước khi chạy `scripts/evaluate.py`).
-- **Checkpoint `best.pt`:** epoch `7`, **`180.8331 MiB`** (`189,617,244` bytes), weights-only **`60.30 MiB`** (`63,229,165` bytes).
-- **Checkpoint `SHA-256`:** `3d3326270f66b0f7dc050fa3e8bfb3b8ad553a9d1beec64f71eeea8169bf9828`.
+- **Run ID:** `vgg16_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261222-0739` (`stop_reason=max_epochs`, `30/30` epochs, tổng thời gian train **`802.8914 s`**, **`26.7630 s/epoch`**).
+- **Best validation checkpoint:** epoch `25`, **`val_loss = 0.007747`**, **`val_acc = 99.8344%`**, `train_loss = 0.000170`, **`train_acc = 100.0000%`**.
+- **Source commit (training):** `7cef7f8`.
+- **Freeze timestamp (UTC):** `2026-12-23T04:43:31.920947+00:00` (trước khi chạy `scripts/evaluate.py`).
+- **Checkpoint `best.pt`:** **`180.8336 MiB`** (`189,617,756` bytes), weights-only **`60.30 MiB`** (`63,229,165` bytes).
+- **Checkpoint `SHA-256`:** `c8d657da9cc6b670c9ffefce1903766305dde2d3de5798a1733a75c6306762d8`.
 - **Dataset split digest:** `e70c85b4923bb99cbb02bc7f1eeeafb99dcab9879ee36f7b1eec91a5f03b4af2`.
-- **Artifacts local (gitignored):** `artifacts/metrics/vgg16_exp04_final_test/` (đủ `metrics.json`, `benchmark.json`, `frozen_run.json`, `learning_curves.png`, `confusion_matrix.png`, `error_gallery.png`, `confused_pairs.csv`, `misclassified_samples.csv`, `per_class_metrics.csv`) và `artifacts/logs/vgg16_exp04_adamw_cosine_s42/` (`history.csv`, `resolved_config.yaml`, `run_metadata.json`, `train.log`).
+- **Artifacts local (gitignored):** `artifacts/vgg16_30ep/metrics/vgg16_final_test/` (`metrics.json`, `benchmark.json`, `frozen_run.json`, `learning_curves.png`, `confusion_matrix.png`, `error_gallery.png`, `confused_pairs.csv`, `misclassified_samples.csv`, `per_class_metrics.csv`) và `artifacts/vgg16_30ep/vgg16/logs/`.
 
 ### Chỉ số chất lượng (`test`, `N=2,415`, 46 lớp)
 
-| Chỉ số | `EXP-04` (chính thức) | `EXP-03` (cũ, `VGG-06`) | So sánh |
-| :--- | ---: | ---: | :--- |
-| **Accuracy** | **`0.990476` (`99.05%`)** | `0.987992` (`98.80%`) | **+0.25%** |
-| **Macro Precision** | **`0.990677` (`99.07%`)** | `0.988547` (`98.85%`) | +0.22% |
-| **Macro Recall** | **`0.990456` (`99.05%`)** | `0.987995` (`98.80%`) | +0.25% |
-| **Macro F1** | **`0.990470` (`99.05%`)** | `0.988038` (`98.80%`) | +0.25% |
-| **Số mẫu sai** | **`23 / 2,415` (`0.95%`)** | `29 / 2,415` (`1.20%`) | **−6 lỗi** |
+| Chỉ số | `EXP-04` (30/30 ep, mới nhất) | `EXP-04` (early stop cũ) | `EXP-03` (cũ, `VGG-06`) |
+| :--- | ---: | ---: | ---: |
+| **Accuracy** | **`0.995859` (`99.59%`)** | `0.990476` (`99.05%`) | `0.987992` (`98.80%`) |
+| **Macro Precision** | **`0.995957` (`99.60%`)** | `0.990677` (`99.07%`) | `0.988547` (`98.85%`) |
+| **Macro Recall** | **`0.995843` (`99.58%`)** | `0.990456` (`99.05%`) | `0.987995` (`98.80%`) |
+| **Macro F1** | **`0.995854` (`99.59%`)** | `0.990470` (`99.05%`) | `0.988038` (`98.80%`) |
+| **Số mẫu sai** | **`10 / 2,415` (`0.41%`)** | `23 / 2,415` (`0.95%`) | `29 / 2,415` (`1.20%`) |
+| **Wilson 95% CI** | **`99.24–99.77%`** | — | — |
+| **Lớp F1 = 1 / Recall = 1** | **`31/46` / `38/46`** | — | — |
 
 ### Benchmark chính thức (`scripts/evaluate.py --run-benchmark`, Tesla T4, `bs=32`, FP32)
 
 | Chỉ số | Giá trị đo được (`benchmark.json`) |
 | :--- | ---: |
-| **Median forward latency (`bs=32`)** | **`15.347 ms/batch`** (`0.4796 ms/sample`) |
-| **Mean / Min / P95 (`bs=32`)** | `15.7444` / `15.2075` / `20.7495 ms/batch` |
-| **Throughput (`bs=32`)** | **`2,085.1 samples/sec`** |
+| **Median forward latency (`bs=32`)** | **`15.2012 ms/batch`** (`0.4750 ms/sample`) |
+| **Mean / Min / P95 (`bs=32`)** | `15.9450` / `14.9707` / `20.0627 ms/batch` |
+| **Throughput (`bs=32`)** | **`2,105.09 samples/sec`** |
 | **Peak CUDA inference memory (`bs=32`)** | **`280.3438 MiB`** |
-| **Weights-only / full checkpoint** | **`60.30 MiB` / `180.8331 MiB`** |
+| **Weights-only / full checkpoint** | **`60.30 MiB` / `180.8336 MiB`** |
 
-### Top cặp ký tự dễ nhầm (`EXP-04`, trên `23` lỗi)
+### Phân tích lỗi (`EXP-04` 30/30 ep, trên `10` lỗi)
 
-Chỉ có **1 cặp** lặp lại 2 lần (`き → を`, `2/52 = 3.85%`, chiếm `8.70%` tổng lỗi); 21 lỗi còn lại là các cặp đơn lẻ (1 lần mỗi cặp), cho thấy lỗi phân tán đều và không có điểm mù hệ thống giữa cặp ký tự cụ thể.
+- **Lớp recall thấp nhất:** `の` (`no`, recall `96.1538%`, F1 `97.0874%`, 2 lỗi) và `る` (`ru`, recall `96.1538%`, F1 `98.0392%`, 2 lỗi).
+- **Cặp nhầm:** cả `10` lỗi đều là các cặp đơn lẻ (không cặp nào lặp lại ≥ 2 lần): `の→ぬ`, `の→み`, `も→か`, `ゆ→か`, `ら→こ`, `る→ま`, `る→ろ`, `く→こ`, `つ→の`, `わ→や`.
+- **Điểm tin cậy trên lỗi:** `6/10` mẫu sai có `pred_confidence >= 0.9` (trung vị `0.930`).
 
 ## Đối chứng với thư viện chuẩn (`torchvision.models.vgg16_bn`, `weights=None`)
 
@@ -132,33 +141,36 @@ Theo [docs/LIBRARY_COMPARISON_GUIDE.md](../LIBRARY_COMPARISON_GUIDE.md), TV02 ch
 
 Notebook tái lập: [04b_vgg16_torchvision.ipynb](../../notebooks/models/04b_vgg16_torchvision.ipynb).
 
-### Thông tin run thư viện
+### Thông tin run thư viện (30/30 epochs mới nhất)
 
-- **Run ID:** `vgg16_etl7-hiragana46-clean-v1_tv-scratch-exp04_s42_20261219-0814`
-- **Stop reason:** `early_stop` tại epoch `23` (`best_epoch=18`, `best_val_loss=0.019144`, `val_acc@best_epoch=99.59%`, max `val_acc=99.67%` tại epoch 23)
-- **Thời gian huấn luyện (Colab T4):** ~40 phút (`23` epoch; bản `vgg16_bn` chuẩn chậm hơn đáng kể do classifier `7×7×512 → 4096 → 4096`)
-- **Artifacts local (gitignored):** `artifacts/metrics/vgg16_torchvision_none_test/` (`custom_vs_library.md`, `custom_vs_library.json`, `metrics.json`, `benchmark.json`, `confusion_matrix.png`, `error_gallery.png`, `confused_pairs.csv`) và `artifacts/logs/vgg16_etl7-hiragana46-clean-v1_tv-scratch-exp04_s42_20261219-0814/` (`history.csv`, `run_metadata.json`, `resolved_config.yaml`, `train.log`).
+- **Run ID:** `vgg16_etl7-hiragana46-clean-v1_tv-scratch-exp04_s42_20261222-0747`
+- **Stop reason:** `max_epochs` tại epoch `30` (`best_epoch=29`, `best_val_loss=0.019001`, `val_acc@best_epoch=99.7101%`, `train_loss=0.014325`, `train_acc=99.5386%`)
+- **Thời gian huấn luyện (Colab T4):** **`1,439.8125 s`** (`47.9937 s/epoch`, ~24 phút cho 30 epoch)
+- **Artifacts local (gitignored):** `artifacts/vgg16_30ep/metrics/vgg16_torchvision_none_test/` (`custom_vs_library.md`, `custom_vs_library.json`, `metrics.json`, `benchmark.json`, `confusion_matrix.png`, `error_gallery.png`, `confused_pairs.csv`) và `artifacts/vgg16_30ep/vgg16_torchvision/logs/`.
+- **Lịch sử run cũ (early stop):** `vgg16_etl7-hiragana46-clean-v1_tv-scratch-exp04_s42_20261219-0814` (`early_stop` epoch 23, `best_epoch=18`, `best_val_loss=0.019144`, `993.44 s`, `17/2,415` lỗi).
 
-### Bảng so sánh Custom vs TorchVision (`test`, `N=2,415`, 46 lớp)
+### Bảng so sánh Custom vs TorchVision (`test`, `N=2,415`, 46 lớp, 30/30 epochs)
 
 | Chỉ số | Custom (`vgg16_bn_compact`) | TorchVision (`vgg16_bn`, `weights=None`) | Chênh lệch (`Library − Custom`) |
 | :--- | ---: | ---: | :--- |
-| **Run ID** | `vgg16_exp04_adamw_cosine_s42` | `vgg16_etl7-hiragana46-clean-v1_tv-scratch-exp04_s42_20261219-0814` | — |
-| **Accuracy** | `0.990476` (`99.05%`) | **`0.992961` (`99.30%`)** | **`+0.25` pp** (`+0.2484`) |
-| **Macro Precision** | `0.990677` (`99.07%`) | **`0.993155` (`99.32%`)** | `+0.25` pp |
-| **Macro Recall** | `0.990456` (`99.05%`) | **`0.992964` (`99.30%`)** | `+0.25` pp |
-| **Macro F1** | `0.990470` (`99.05%`) | **`0.992973` (`99.30%`)** | **`+0.25` pp** (`+0.2503`) |
-| **Số mẫu sai** | `23 / 2,415` (`0.95%`) | **`17 / 2,415` (`0.70%`)** | **`−6` lỗi** |
+| **Run ID** | `vgg16_etl7-hiragana46-clean-v1_adamw-cosine_s42_20261222-0739` | `vgg16_etl7-hiragana46-clean-v1_tv-scratch-exp04_s42_20261222-0747` | — |
+| **Accuracy** | **`0.995859` (`99.59%`)** | `0.994617` (`99.46%`) | **`−0.12` pp** (`−0.1242`) |
+| **Macro Precision** | **`0.995957` (`99.60%`)** | `0.994713` (`99.47%`) | `−0.12` pp |
+| **Macro Recall** | **`0.995843` (`99.58%`)** | `0.994589` (`99.46%`) | `−0.13` pp |
+| **Macro F1** | **`0.995854` (`99.59%`)** | `0.994596` (`99.46%`) | **`−0.13` pp** (`−0.1258`) |
+| **Số mẫu sai** | **`10 / 2,415` (`0.41%`)** | `13 / 2,415` (`0.54%`) | **`+3` lỗi** |
+| **Wilson 95% CI** | **`99.24–99.77%`** | `99.08–99.69%` | — |
 | **Tổng tham số** | **`15,791,598`** | `134,457,454` | **`+118,665,856` (~8.51×)** |
 | **Weights-only (`state_dict`)** | **`60.30 MB`** | `512.98 MB` | **`+452.68 MB` (~8.51×)** |
-| **Median latency (`bs=32`, T4)** | **`15.35 ms`** | `19.48 ms` | **`+4.13 ms` (+26.9%)** |
+| **Full checkpoint** | **`180.83 MB`** | `1,538.87 MB` | ~`8.51×` |
+| **Median latency (`bs=32`, T4)** | **`15.20 ms`** | `20.13 ms` | **`+4.93 ms` (+32.4%)** |
 | **Peak CUDA memory (`bs=32`, T4)** | **`280.34 MiB`** | `732.52 MiB` | **`+452.17 MiB` (~2.61×)** |
 
 ### Phân tích đánh đổi & lỗi
 
 - **Lý do chênh lệch lớn về kích thước:** Cả hai đều bật `BatchNorm2d` sau mỗi `Conv3×3`, nhưng `torchvision.models.vgg16_bn` giữ classifier gốc ImageNet `AdaptiveAvgPool2d((7, 7)) → 25,088 → 4,096 → 4,096 → 46`, trong khi bản tự dựng `vgg16_bn_compact` dùng `AdaptiveAvgPool2d((2, 2)) → 2,048 → 512 → 46` phù hợp hơn với ảnh đầu vào `64×64`.
-- **Hiệu quả thực tế:** Bản `torchvision` chỉ giảm thêm `6` lỗi trên `2,415` ảnh (`+0.25` pp Accuracy/Macro F1) nhưng phải trả giá bằng **~8.51×** tham số, **~8.51×** dung lượng weights, **~2.61×** peak VRAM và **+26.9%** latency suy luận. Do đó `vgg16_bn_compact` vẫn là lựa chọn cân bằng hơn nhiều khi triển khai thực tế, còn `vgg16_bn` của `torchvision` đóng vai trò đối chứng học thuật chuẩn xác.
-- **Top cặp nhầm (`torchvision`, trên `17` lỗi):** chỉ có `1` cặp lặp lại `2` lần (`の → め`, `2/52 = 3.85%`); `15` lỗi còn lại phân tán đơn lẻ (mỗi cặp `1` lần).
+- **Hiệu quả thực tế (30/30 epochs):** Bản tự cài đặt **`vgg16_bn_compact` ít hơn `3` lỗi (`+0.12` pp Accuracy, `+0.13` pp Macro F1)** trong khi nhẹ hơn **~8.51×** tham số/weights, tiết kiệm **~2.61×** peak VRAM và nhanh hơn **`4.93 ms/batch`**.
+- **Lỗi của `torchvision` (13 lỗi):** cả 13 lỗi đều phân tán đơn lẻ (không cặp nào lặp lại ≥ 2 lần); lớp recall thấp nhất là `へ` và `る` (cùng `96.1538%`, F1 `98.0392%`); `4/13` mẫu sai có `pred_confidence >= 0.9` (trung vị `0.727`).
 
 ## Checklist trước bảo vệ cuối kỳ
 

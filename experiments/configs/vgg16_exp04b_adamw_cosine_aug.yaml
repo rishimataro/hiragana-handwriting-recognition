@@ -1,0 +1,19 @@
+experiment:
+  name: exp04b_adamw_cosine_aug
+  variant: adamw-cosine-aug
+  description: "VGG-16 unified EXP-04b matching ResNet-18/DenseNet-121/MobileNetV3-Small: AdamW (lr=0.0003, weight_decay=0.0005), CosineAnnealingLR (t_max=30, eta_min=1e-5), patience=8, train-only label-preserving augmentation."
+training:
+  epochs: 30
+  learning_rate: 0.0003
+  optimizer:
+    name: adamw
+    weight_decay: 0.0005
+  scheduler:
+    name: cosine
+    t_max: 30
+    eta_min: 0.00001
+  early_stopping:
+    patience: 8
+dataset:
+  augmentation:
+    enabled: true
